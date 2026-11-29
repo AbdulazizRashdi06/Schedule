@@ -1,11 +1,15 @@
 # Add to Zarqa's Caddyfile (C:\Projects\LostraAi\deploy\Caddyfile), then reload Caddy.
 # The file is a single-file bind mount into zarqa-caddy-1: edit it in place (not sed -i), or restart Caddy after.
-classy.om {
+#
+# TEMPORARY FALLBACK: classy.om stopped resolving (NXDOMAIN from the .om registry), so schedule.tryzarqa.com
+# serves the app directly. When classy.om works again, move schedule.tryzarqa.com back to the redirect block
+# (and drop it from the first block) so sign-in cookies live on one host.
+classy.om, schedule.tryzarqa.com {
 	encode gzip
 	reverse_proxy uni-schedule:8080
 }
 
-# One address for Classy: sign-in cookies belong to a single host, so every other name redirects here.
-www.classy.om, schedule.tryzarqa.com, schedule.173-249-40-122.sslip.io {
-	redir https://classy.om{uri} permanent
+# Other names redirect to the main address.
+www.classy.om, schedule.173-249-40-122.sslip.io {
+	redir https://schedule.tryzarqa.com{uri} permanent
 }
