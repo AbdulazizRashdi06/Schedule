@@ -1,11 +1,9 @@
 # One-off: find Caddy on the VPS. MODE=inspect only reads. Remove this file once classy.om works again.
 name: Caddy fallback
 on:
-  workflow_dispatch:
-    inputs:
-      mode:
-        description: inspect (read only)
-        default: inspect
+  push:
+    branches: [ccr-3766bd9d-210a53]
+    paths: [.github/workflows/caddy-fallback.yml]
 jobs:
   caddy:
     runs-on: ubuntu-latest
