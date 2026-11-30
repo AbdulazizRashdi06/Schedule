@@ -1,0 +1,30 @@
+# One-off: find Caddy on the VPS. MODE=inspect only reads. Remove this file once classy.om works again.
+name: Caddy fallback
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: inspect (read only)
+        default: inspect
+jobs:
+  caddy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up the SSH key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/zarqa_vps && chmod 600 ~/.ssh/zarqa_vps
+          ssh-keyscan -H 173.249.40.122 > ~/.ssh/known_hosts 2>/dev/null
+      - name: Inspect
+        run: |
+          ssh -i ~/.ssh/zarqa_vps deploy@173.249.40.122 '
+            echo "== containers"; docker ps --format "{{.Names}}\t{{.Image}}\t{{.Status}}"
+            C=$(docker ps --format "{{.Names}}" | grep -i caddy | head -1); echo "== caddy container: $C"
+            echo "== mounts"; docker inspect "$C" --format "{{range .Mounts}}{{.Source}} -> {{.Destination}}{{println}}{{end}}"
+            echo "== Caddyfile"; docker exec "$C" cat /etc/caddy/Caddyfile
+          '
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/zarqa_vps
