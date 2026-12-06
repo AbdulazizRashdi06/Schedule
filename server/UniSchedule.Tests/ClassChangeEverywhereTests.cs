@@ -66,7 +66,7 @@ public class ClassChangeEverywhereTests
         });
 
         var tt = await Json(await student.GetAsync("/api/me/timetable"));
-        AssertKeys(tt, ["semester", "span", "daysOff", "plannerEvents", "slots", "classes", "needsSection", "clashes"], "changes");
+        AssertKeys(tt, ["semester", "span", "daysOff", "plannerEvents", "slots", "classes", "needsSection", "clashes"], "changes", "updatedAt");
         AssertKinds(tt, ("semester", Thing), ("span", Thing), ("daysOff", List), ("plannerEvents", List), ("slots", List), ("classes", List), ("needsSection", List), ("clashes", List));
         Assert.Equal(["id", "name"], Names(tt.GetProperty("semester")));
         AssertKinds(tt.GetProperty("semester"), ("id", Number), ("name", Text));

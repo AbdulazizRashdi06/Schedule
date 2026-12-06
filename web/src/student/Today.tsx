@@ -93,6 +93,7 @@ export default function Today() {
               {DAY_SHORT[now.getDay()]} {fmtDate(now)}
             </p>
             <h1 className="display text-[76px] leading-[0.86] tracking-[-0.05em]">Today.</h1>
+            {tt?.updatedAt && <p className="label pt-2 text-[11px] text-muted">Schedule updated {updatedWhen(new Date(tt.updatedAt), now)}</p>}
           </div>
           <button
             type="button"
@@ -155,6 +156,14 @@ export default function Today() {
       {!lab && student && <MenuSheet open={menu} onClose={() => setMenu(false)} me={me} />}
     </div>
   )
+}
+
+/** "today at 14:05", "yesterday at 09:30", or "Tue 3 Dec". */
+function updatedWhen(at: Date, now: Date) {
+  const time = at.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (at.toDateString() === now.toDateString()) return `today at ${time}`
+  if (at.toDateString() === addDays(now, -1).toDateString()) return `yesterday at ${time}`
+  return `${DAY_SHORT[at.getDay()]} ${fmtDate(at)}`
 }
 
 /**

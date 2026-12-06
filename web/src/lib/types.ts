@@ -254,6 +254,8 @@ export interface Timetable {
   /** Days with no classes this semester (holidays, breaks): weekly classes already skip them. */
   daysOff?: { date: string; name: string }[]
   semester: { id: number; name: string } | null
+  /** When the timetable last changed (published, an upload or sync applied, a section edited). */
+  updatedAt?: string | null
   classes: TimetableClass[]
   needsSection: { courseId: number; code: string; name: string; removed: boolean }[]
   clashes: [number, number][]

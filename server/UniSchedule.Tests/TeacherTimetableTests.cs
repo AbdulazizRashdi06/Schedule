@@ -172,7 +172,7 @@ public class TeacherTimetableTests
 
         // Every key the student's timetable has, with the same kind of value; the teacher's extras beside them.
         var studentKeys = student.EnumerateObject().Select(p => p.Name).ToList();
-        Assert.Equal(["semester", "span", "daysOff", "plannerEvents", "slots", "classes", "needsSection", "clashes", "changes"], studentKeys);
+        Assert.Equal(["semester", "span", "daysOff", "plannerEvents", "slots", "classes", "needsSection", "clashes", "changes", "updatedAt"], studentKeys);
         Assert.Equal([.. studentKeys, "officeHours", "mergeSizes", "removed"], teacher.EnumerateObject().Select(p => p.Name));
         foreach (var key in studentKeys)
             Assert.Equal(student.GetProperty(key).ValueKind, teacher.GetProperty(key).ValueKind);

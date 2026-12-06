@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using UniSchedule.Api.Data;
 using UniSchedule.Api.Planner;
 using UniSchedule.Api.Teachers;
@@ -90,6 +91,10 @@ public static class TimetableView
             return row;
         }
 
+        // When the timetable last changed: publishing, an upload or EduWave sync applied, or a section edited.
+        var lastUpload = await db.UploadLogs.Where(u => u.SemesterId == semester.Id).MaxAsync(u => (DateTimeOffset?)u.At, ct);
+        var lastEdit = await db.Sections.Where(s => s.Course.SemesterId == semester.Id).MaxAsync(s => s.ChangedAt, ct);
+
         return new()
         {
             ["semester"] = new { semester.Id, semester.Name },
@@ -103,6 +108,7 @@ public static class TimetableView
             ["clashes"] = teacher is null ? Clashes.Find(sections) : [],
             // Teachers' live changes to these classes, past ones too, so last week still shows Cancelled.
             ["changes"] = changes.Shown(sections).Select(c => ChangeRules.View(c, changes, sections.First(s => s.Id == c.SectionId).CourseId, viewer)).ToList(),
+            ["updatedAt"] = new[] { semester.PublishedAt, lastUpload, lastEdit }.Max(),
         };
     }
 }
