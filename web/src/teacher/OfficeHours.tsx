@@ -64,9 +64,15 @@ export default function OfficeHours() {
     setShowEmail(o.showEmail)
   }
 
+  /** An owner viewing a timetable name nobody has signed in as: office hours live on the account, so there are none. */
+  const noAccount = !!teach && teach.id === null
+  /** Loaded once the profile is in, and not again when it refreshes: that would wipe what is being typed. */
+  const ready = !!teach
+
   useEffect(() => {
+    if (!ready || noAccount) return
     api.get<Office>('/teach/office').then(fill, (e) => setError(errorText(e)))
-  }, [])
+  }, [ready, noAccount])
 
   const change = (key: number, next: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...next } : r)))
   /** Moving the start keeps the hour's length. */
@@ -121,7 +127,11 @@ export default function OfficeHours() {
 
         {!office ? (
           <div className="px-6 pt-5">
-            {error ? (
+            {noAccount ? (
+              <p className="rounded-[20px] bg-navy/[0.06] px-5 py-4 text-[15px] leading-snug font-semibold text-muted">
+                {teach.name} hasn&rsquo;t signed in to Classy yet, so there are no office hours to show or edit. They can add them after their first sign-in at /teach.
+              </p>
+            ) : error ? (
               <ErrorText>{error}</ErrorText>
             ) : (
               <div aria-busy="true" aria-label="Loading your office hours" className="flex flex-col gap-2.5">
