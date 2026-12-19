@@ -4,12 +4,14 @@ import { store } from './api'
 export type TimeFormat = '24' | '12'
 /** What home shows first: today's classes, or the week grid below them. */
 export type HomeView = 'day' | 'week'
+export type Swipe = 'smooth' | 'snap'
 /** Light, dark, or whatever the phone is set to. */
 export type Mode = 'light' | 'dark' | 'auto'
 
 const TIME_KEY = 'time-format'
 const HOME_KEY = 'home-view'
 const MODE_KEY = 'mode'
+const SWIPE_KEY = 'swipe'
 
 const pick = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
   const v = store.get(key) as T | null
@@ -17,10 +19,11 @@ const pick = <T extends string>(key: string, allowed: readonly T[], fallback: T)
 }
 
 /** The student's choices on this device (Menu → Settings). Read at render: changing one happens on the settings page, so every other screen draws fresh with it. */
-export const prefs: { timeFormat: TimeFormat; home: HomeView; mode: Mode } = {
+export const prefs: { timeFormat: TimeFormat; home: HomeView; mode: Mode; swipe: Swipe } = {
   timeFormat: pick(TIME_KEY, ['24', '12'], '24'),
   home: pick(HOME_KEY, ['day', 'week'], 'day'),
   mode: pick(MODE_KEY, ['light', 'dark', 'auto'], 'light'),
+  swipe: pick(SWIPE_KEY, ['smooth', 'snap'], 'smooth'),
 }
 
 export function setTimeFormat(f: TimeFormat) {
@@ -31,6 +34,11 @@ export function setTimeFormat(f: TimeFormat) {
 export function setHome(h: HomeView) {
   prefs.home = h
   store.set(HOME_KEY, h)
+}
+
+export function setSwipe(swipe: Swipe) {
+  prefs.swipe = swipe
+  store.set(SWIPE_KEY, swipe)
 }
 
 const wantsDark = () => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false

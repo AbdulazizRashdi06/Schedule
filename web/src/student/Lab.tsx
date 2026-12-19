@@ -11,6 +11,8 @@ import { store } from '../lib/api'
 import Today, { DayHome, FitTitle } from './Today'
 import { LabNav } from './labNav'
 import { prefs } from '../lib/prefs'
+import SnapLabel from './SnapLabel'
+import { snapPaging } from './snapPaging'
 import { MenuSheet } from './StudentShell'
 import SlotSheet, { type SlotPreset } from './SlotSheet'
 import ShareSheet from './ShareSheet'
@@ -56,6 +58,7 @@ function useMouseDrag(ref: RefObject<HTMLElement | null>, axis: 'x' | 'y', ready
   useEffect(() => {
     const el = ref.current
     if (!el) return
+    if (axis === 'x' && prefs.swipe === 'snap') return snapPaging(el, pageWidth)
     let down = false
     let mine = false
     let dragged = false
@@ -112,6 +115,11 @@ function useMouseDrag(ref: RefObject<HTMLElement | null>, axis: 'x' | 'y', ready
       // One page per drag, like a finger: past a third of the way, or flicked, it goes on; otherwise it settles back.
       const commit = goes !== 0 && (Math.abs(moved) > step() / 3 || Math.abs(v) > 0.35)
       const target = snapPoint(from, goes, commit)
+      if (prefs.swipe === 'snap') {
+        el.scrollTo({ top: target, behavior: 'instant' })
+        el.style.scrollSnapType = ''
+        return
+      }
       el.scrollTo(axis === 'x' ? { left: target, behavior: 'smooth' } : { top: target, behavior: 'smooth' })
       let done = false
       const restore = () => {
@@ -180,7 +188,7 @@ function Slide({ strip, active, children }: { strip: RefObject<HTMLDivElement | 
   return (
     // Off-screen pages are inert: out of the tab order and hidden from screen readers, not just aria-hidden.
     <div ref={ref} inert={!active} className="w-full shrink-0 snap-start snap-always">
-      <motion.div style={{ x, scale, opacity, transformOrigin: '50% 20%' }}>{children}</motion.div>
+      <motion.div style={prefs.swipe === 'snap' ? undefined : { x, scale, opacity, transformOrigin: '50% 20%' }}>{children}</motion.div>
     </div>
   )
 }
@@ -238,7 +246,7 @@ const EASE_OUT = [0.23, 1, 0.32, 1] as const
  * as if it had gone home ahead of you.
  */
 function BackPill({ show, label, dir, onBack, lift = 0 }: { show: boolean; label: string; dir: number; onBack: () => void; lift?: number }) {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotion() || prefs.swipe === 'snap'
   // The side today is on, kept while the pill leaves (by then you're back on today and there's no side).
   const side = useRef(1)
   if (dir) side.current = dir
@@ -290,7 +298,7 @@ function BackPill({ show, label, dir, onBack, lift = 0 }: { show: boolean; label
  * the cue fades into it.
  */
 function WeekCue({ page, days, label, onGo }: { page: RefObject<HTMLDivElement | null>; days: RefObject<HTMLElement | null>; label: string; onGo: () => void }) {
-  const reduce = useReducedMotion()
+  const reduce = useReducedMotion() || prefs.swipe === 'snap'
   const { scrollY } = useScroll({ container: page })
   // How far the week has come up, in px: a day longer than the screen scrolls past first.
   const pull = useTransform(scrollY, (v) => Math.max(0, v - Math.max(0, (days.current?.offsetHeight ?? 0) - (page.current?.clientHeight ?? 0))))
@@ -298,7 +306,7 @@ function WeekCue({ page, days, label, onGo }: { page: RefObject<HTMLDivElement |
   const second = useTransform(pull, [0, 150], [0, 6])
   const third = useTransform(second, (v) => v * 2)
   return (
-    <div className="pointer-events-none sticky bottom-0 z-[5] flex h-[var(--week-cue)] justify-center bg-linear-to-t from-cream from-60% to-cream/0">
+    <div className="pointer-events-none sticky bottom-0 z-[5] flex h-[var(--week-cue)] justify-center bg-cream before:absolute before:inset-x-0 before:bottom-full before:h-4 before:bg-linear-to-t before:from-cream before:to-cream/0">
       <motion.button
         type="button"
         onClick={onGo}
@@ -337,7 +345,8 @@ function onSettle(fn: () => void) {
   let t: ReturnType<typeof setTimeout> | undefined
   return () => {
     clearTimeout(t)
-    t = setTimeout(fn, 90)
+    if (prefs.swipe === 'snap') fn()
+    else t = setTimeout(fn, 90)
   }
 }
 
@@ -440,7 +449,7 @@ export default function Lab() {
 
   // Once, the first time: the days give a small sideways nudge, so it's clear they slide.
   useEffect(() => {
-    if (!ready) return
+    if (!ready || prefs.swipe === 'snap') return
     let seen = true
     try {
       seen = store.get(NUDGE) === '1'
@@ -468,11 +477,11 @@ export default function Lab() {
 
   const showDay = useCallback((i: number, behavior: ScrollBehavior) => {
     const strip = daysStrip.current
-    if (strip) strip.scrollTo({ left: i * pageWidth(strip), behavior })
+    if (strip) strip.scrollTo({ left: i * pageWidth(strip), behavior: prefs.swipe === 'snap' ? 'instant' : behavior })
   }, [])
   const showWeek = useCallback((o: number, behavior: ScrollBehavior) => {
     const strip = weeksStrip.current
-    if (strip) strip.scrollTo({ left: WEEKS.indexOf(o) * pageWidth(strip), behavior })
+    if (strip) strip.scrollTo({ left: WEEKS.indexOf(o) * pageWidth(strip), behavior: prefs.swipe === 'snap' ? 'instant' : behavior })
   }, [WEEKS])
 
   // The date and week on screen, by value: the strips are lined up from these, and the settle handlers compare with
@@ -597,7 +606,7 @@ export default function Lab() {
    * beside today under a brief blur, then glides that last page, so it arrives with a real slide instead of flicking
    * past pages that aren't drawn.
    */
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = useReducedMotion() || prefs.swipe === 'snap'
   const goBack = useCallback(
     (which: 'day' | 'week') => {
       const strip = which === 'day' ? daysStrip.current : weeksStrip.current
@@ -626,7 +635,7 @@ export default function Lab() {
 
   const toWeek = useCallback(() => {
     const el = weekSection.current
-    if (el) page.current?.scrollTo({ top: el.offsetTop, behavior: 'smooth' })
+    if (el) page.current?.scrollTo({ top: el.offsetTop, behavior: prefs.swipe === 'snap' ? 'instant' : 'smooth' })
   }, [])
 
   /** Up to a day: its page is lined up while out of sight, then the page scrolls up to it. */
@@ -635,7 +644,7 @@ export default function Lab() {
       const i = dates.findIndex((d) => isoDate(d) === isoDate(date))
       if (i < 0) return
       land(i, behavior)
-      page.current?.scrollTo({ top: 0, behavior: 'smooth' })
+      page.current?.scrollTo({ top: 0, behavior: prefs.swipe === 'snap' ? 'instant' : 'smooth' })
     },
     [dates, land],
   )
@@ -779,6 +788,9 @@ export default function Lab() {
       )
   }
 
+  const snap = prefs.swipe === 'snap'
+  const stripClasses = cx('flex snap-x snap-mandatory overflow-y-hidden overscroll-x-contain', noBar,
+    snap ? 'touch-pan-y touch-pinch-zoom overflow-x-hidden select-none' : 'overflow-x-auto')
   return (
     <LabNav.Provider value={nav}>
       <div
@@ -789,7 +801,7 @@ export default function Lab() {
         className={cx('h-dvh snap-y snap-mandatory overflow-y-auto overscroll-y-contain bg-cream text-navy', noBar)}
       >
         <section ref={daysSection} className="snap-start" aria-label="Days">
-          <motion.div className="relative" style={{ y: dayY, scale: dayScale, transformOrigin: '50% 0%' }}>
+          <motion.div className="relative" style={snap ? undefined : { y: dayY, scale: dayScale, transformOrigin: '50% 0%' }}>
             {ready && dates.length > 1 && (
               <div className="pointer-events-none absolute inset-x-0 top-[max(0px,calc(env(safe-area-inset-top)-0.5rem))] z-10 flex justify-center">
                 <Bars
@@ -802,13 +814,13 @@ export default function Lab() {
               </div>
             )}
             {ready ? (
-              <div ref={daysStrip} onScroll={daysSettled} className={cx('flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain', noBar)}>
+              <div ref={daysStrip} onScroll={daysSettled} className={stripClasses}>
                 {dates.map((d, i) =>
                   Math.abs(i - dayIndex) > REACH ? (
                     <Far key={isoDate(d)} />
                   ) : (
                     <Slide key={isoDate(d)} strip={daysStrip} active={i === dayIndex}>
-                      {i === todayIndex ? <Today /> : <DayHome date={d} offset={Math.round((d.getTime() - midnight.getTime()) / DAY_MS)} sessions={all} ghosts={ghosts} dayOff={daysOff[isoDate(d)]} />}
+                      {i === todayIndex ? <Today active={i === dayIndex && !onWeek && !shown} /> : <DayHome date={d} offset={Math.round((d.getTime() - midnight.getTime()) / DAY_MS)} sessions={all} ghosts={ghosts} dayOff={daysOff[isoDate(d)]} />}
                     </Slide>
                   ),
                 )}
@@ -827,7 +839,7 @@ export default function Lab() {
           */}
           <motion.span
             aria-hidden="true"
-            style={{ opacity: mist }}
+            style={{ opacity: snap ? 0 : mist }}
             className="pointer-events-none absolute inset-x-0 bottom-full h-[45dvh] bg-linear-to-b from-cream/0 via-cream/70 to-cream"
           />
           {ready && (
@@ -836,7 +848,7 @@ export default function Lab() {
             </div>
           )}
           {ready && (
-            <div ref={weeksStrip} onScroll={weeksSettled} className={cx('flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain', noBar)}>
+            <div ref={weeksStrip} onScroll={weeksSettled} className={stripClasses}>
               {WEEKS.map((o, j) =>
                 Math.abs(j - WEEKS.indexOf(week)) > REACH ? (
                   <Far key={o} />
@@ -1024,7 +1036,7 @@ function WeekPage({
   const r4 = useTransform(arriving, [0.54, 0.95], [90, 0])
   const r5 = useTransform(arriving, [0.6, 1], [90, 0])
   const r6 = useTransform(arriving, [0.64, 1], [90, 0])
-  const rise = [r0, r1, r2, r3, r4, r5, r6]
+  const rise = prefs.swipe === 'snap' ? [] : [r0, r1, r2, r3, r4, r5, r6]
   const start = weekStart(now, offset)
   const weekSessions = inWeek(all, start)
   const sessions = weekSessions.filter(s => s.type !== 'exam')
@@ -1041,7 +1053,7 @@ function WeekPage({
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))]">
-      <motion.header style={{ y: headY, opacity: headOpacity }} className="flex items-start justify-between gap-4 px-2 pt-2">
+      <motion.header style={prefs.swipe === 'snap' ? undefined : { y: headY, opacity: headOpacity }} className="flex items-start justify-between gap-4 px-2 pt-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="label text-[12px] tracking-[0.14em]">
             {title} · {fmtWeekRange(start, throughLast(days))}
@@ -1053,9 +1065,10 @@ function WeekPage({
           type="button"
           onClick={onShare}
           aria-label="Share as a picture"
-          className="press tint mt-1 grid size-12 shrink-0 place-items-center rounded-full border-[2.5px] border-navy"
+          className="press tint relative mt-1 grid size-12 shrink-0 place-items-center rounded-full border-[2.5px] border-navy"
         >
           <Icon name="share" className="size-[18px]" />
+          {prefs.swipe === 'snap' && <SnapLabel small />}
         </button>
       </motion.header>
 
@@ -1070,7 +1083,6 @@ function WeekPage({
               style={{ y: rise[c] }}
               type="button"
               onClick={() => onDay(date)}
-              aria-label={`${DAY_LONG[d]} ${date.getDate()}, show the day`}
               className={cx(
                 'press mb-2 flex h-14 flex-col items-center justify-center rounded-[14px]',
                 d === today ? 'bg-navy text-cream' : 'tint',
@@ -1079,6 +1091,7 @@ function WeekPage({
             >
               <span className="label text-[9px]">{DAY_SHORT[d]}</span>
               <span className="display text-[20px] leading-tight">{date.getDate()}</span>
+              <span className="sr">Show {DAY_LONG[d]}</span>
             </motion.button>
           )
         })}
@@ -1181,7 +1194,6 @@ function WeekPage({
                     <button
                       type="button"
                       onClick={() => (s.mine ? onEdit(s.mine) : onOpen(s, addDays(start, d)))}
-                      aria-label={`${codes ? `${codes.join(', ')}, ` : ''}${s.cls.name}, ${TYPE_NAME[s.type].toLowerCase()}, ${DAY_LONG[d]} ${fmtTime(s.meeting.start)} to ${fmtTime(s.meeting.end)}${s.meeting.room ? `, room ${s.meeting.room}` : ''}${tag ? `, ${(changeLine(s) ?? tag).toLowerCase()}` : ''}${clashOn(s, addDays(start, d)) ? ', clashes with another class' : ''}${s.cls.changed ? ', changed' : ''}`}
                       // Its own length: beside a longer class that starts with it, a short one ends when it ends.
                       style={grows ? undefined : { height: s.span * ROW + (s.span - 1) * GAP }}
                       className={cx(
@@ -1227,6 +1239,15 @@ function WeekPage({
                       ) : (
                         cell.length === 1 && <span className="mt-auto truncate text-[11px] font-semibold">{s.meeting.room}</span>
                       )}
+                      <span className="sr">
+                        {codes && codes.length > 3 && `, including ${codes.slice(2).join(', ')}`}
+                        {s.cls.name !== s.cls.code && `, ${s.cls.name}`}, {TYPE_NAME[s.type].toLowerCase()}, {DAY_LONG[d]}
+                        {prefs.timeFormat === '12' ? ` ${fmtTime(s.meeting.start)} to ${fmtTime(s.meeting.end)}` : s.span === 1 && `, ends ${fmtTime(s.meeting.end)}`}
+                        {s.meeting.room && (cell.length > 1 || s.off) && `, room ${s.meeting.room}`}
+                        {tag && `, ${(changeLine(s) ?? tag).toLowerCase()}`}
+                        {clashOn(s, addDays(start, d)) && ', clashes with another class'}
+                        {s.cls.changed && ', changed'}
+                      </span>
                       {/* Changed since you last looked (dot), and has notes (square), in the block's own text colour. A
                           class a teacher moved here, re-roomed or added has a ring where the dot sits. */}
                       {!s.off && tag ? (

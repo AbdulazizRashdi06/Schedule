@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { prefs, setHome, setMode, setTimeFormat, type HomeView, type Mode, type TimeFormat } from '../lib/prefs'
+import { prefs, setHome, setMode, setSwipe, setTimeFormat, type HomeView, type Mode, type Swipe, type TimeFormat } from '../lib/prefs'
 import { useHome, useViewer } from '../lib/viewer'
 import { cx } from '../components/ui'
 import ChangeYear from './ChangeYear'
 import NotificationsSheet from './NotificationsSheet'
 import { BackButton, useBack } from './timetable'
+import SnapLabel from './SnapLabel'
 
 interface Option<T> {
   value: T
@@ -35,7 +36,7 @@ function Choice<T extends string>({ label, note, value, options, onChange }: { l
                 on ? 'bg-navy text-cream' : 'shadow-[inset_0_0_0_2px_color-mix(in_srgb,var(--color-navy)_16%,transparent)]',
               )}
             >
-              <span className="text-[19px] leading-none font-extrabold tabular-nums">{o.name}</span>
+              {o.value === 'snap' ? <SnapLabel /> : <span className="text-[19px] leading-none font-extrabold tabular-nums">{o.name}</span>}
               {o.hint && <span className={cx('label text-[10px] leading-none tracking-[0.1em]', on ? 'text-ice' : 'text-muted')}>{o.hint}</span>}
             </button>
           )
@@ -59,6 +60,10 @@ const MODES: Option<Mode>[] = [
   { value: 'dark', name: 'Dark' },
   { value: 'auto', name: 'Auto' },
 ]
+const SWIPES: Option<Swipe>[] = [
+  { value: 'smooth', name: 'Smooth' },
+  { value: 'snap', name: 'Snap mode' },
+]
 
 /** Settings: how times read, what home opens on, light or dark, and the way to colours, notifications and your year. Saved on this device. */
 export default function Settings() {
@@ -68,6 +73,7 @@ export default function Settings() {
   const student = viewer.mode === 'student'
   const [time, setTime] = useState(prefs.timeFormat)
   const [home, setHomeView] = useState(prefs.home)
+  const [swipe, setSwipeChoice] = useState(prefs.swipe)
   const [mode, setModeChoice] = useState(prefs.mode)
   const [notify, setNotify] = useState(false)
   const [changingYear, setChangingYear] = useState(false)
@@ -105,6 +111,16 @@ export default function Settings() {
           onChange={(v) => {
             setHomeView(v)
             setHome(v)
+          }}
+        />
+        <Choice
+          label="Timetable swipes"
+          note={swipe === 'snap' ? 'Jump one day or week per swipe, without the slide.' : 'The timetable follows your finger as you swipe.'}
+          value={swipe}
+          options={SWIPES}
+          onChange={(v) => {
+            setSwipeChoice(v)
+            setSwipe(v)
           }}
         />
         <Choice

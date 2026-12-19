@@ -237,18 +237,11 @@ public partial class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await Preview()).StatusCode);
     }
 
-    [Fact]
-    public async Task Only_the_shared_gap_is_visible_and_invisible_mode_lasts_until_Oman_midnight()
+    static async Task SeedSharedGap(ClockedApi app)
     {
-        using var app = new ClockedApi();
-        var now = app.Time.GetUtcNow();
-        // Move forward so the test client's real-time cookie jar accepts the sign-in cookies.
-        var before = new DateTimeOffset(now.UtcDateTime.Date.AddDays(1).AddHours(7.5), TimeSpan.Zero);
+        var before = app.Time.GetUtcNow();
         var today = DateOnly.FromDateTime(before.UtcDateTime);
         var sunday = today.AddDays(-(int)today.DayOfWeek);
-        app.Time.Advance(before - now);
-        var a = await Student("25-9051", app.Browser());
-        var b = await Student("25-9052", app.Browser());
         await app.Db(async db =>
         {
             var semester = new Semester { IsCurrent = true, Week1Start = sunday, LastWeek = 12 };
@@ -270,6 +263,76 @@ public partial class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
             }
             return await db.SaveChangesAsync();
         });
+    }
+
+    [Fact]
+    public async Task Today_only_shows_shared_counts_and_distinct_permitted_stickers_during_a_break()
+    {
+        using var app = new ClockedApi();
+        var now = app.Time.GetUtcNow();
+        app.Time.Advance(new DateTimeOffset(now.UtcDateTime.Date.AddDays(1).AddHours(7), TimeSpan.Zero) - now);
+        static Task<JsonElement> Today(HttpClient c) => c.GetFromJsonAsync<JsonElement>(Root + "?today=true");
+        var viewer = await Student("25-9260", app.Browser(), createProfile: false);
+        var unjoined = await Today(viewer);
+        Assert.False(unjoined.GetProperty("joined").GetBoolean());
+        Assert.Single(unjoined.EnumerateObject());
+        (await viewer.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "off" })).EnsureSuccessStatusCode();
+        Assert.False((await Today(viewer)).GetProperty("hasFriends").GetBoolean());
+        var a = await Student("25-9261", app.Browser());
+        var b = await Student("25-9262", app.Browser());
+        var c = await Student("25-9263", app.Browser());
+        await SeedSharedGap(app);
+        var va = await Connect(viewer, a);
+        await Connect(viewer, b);
+        await Connect(viewer, c);
+        var ac = await Connect(a, c);
+        (await Share(a, minutes: 30)).EnsureSuccessStatusCode();
+        (await Share(b, minutes: 60)).EnsureSuccessStatusCode();
+        (await SelectFriends(c, [ac])).EnsureSuccessStatusCode();
+        (await SelectFriends(viewer, [va])).EnsureSuccessStatusCode();
+        var later = await Today(viewer);
+        Assert.True(later.GetProperty("hasFriends").GetBoolean());
+        Assert.Equal("11:15", later.GetProperty("next").GetProperty("start").GetString());
+        Assert.Empty(later.GetProperty("stickers").EnumerateArray());
+        Assert.Equal(0, later.GetProperty("count").GetInt32());
+        app.Time.Advance(TimeSpan.FromMinutes(15));
+        var summary = await Today(viewer);
+        Assert.Equal(new[] { "campus", "count", "hasFriends", "joined", "next", "paused", "serverNow", "stickers" },
+            summary.EnumerateObject().Select(p => p.Name).Order());
+        Assert.True(summary.GetProperty("campus").GetProperty("restricted").GetBoolean());
+        Assert.False(summary.GetProperty("campus").TryGetProperty("friendIds", out _));
+        Assert.Equal(3, summary.GetProperty("count").GetInt32());
+        Assert.Equal(JsonValueKind.Null, summary.GetProperty("next").ValueKind);
+        var sticker = Assert.Single(summary.GetProperty("stickers").EnumerateArray());
+        Assert.Equal(new[] { "expires", "kind" }, sticker.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal("coffee", sticker.GetProperty("kind").GetString());
+        Assert.Equal(app.Time.GetUtcNow().AddMinutes(45).ToUnixTimeMilliseconds(), sticker.GetProperty("expires").GetInt64());
+        Assert.Equal("study", Assert.Single((await Today(a)).GetProperty("stickers").EnumerateArray()).GetProperty("kind").GetString());
+
+        (await b.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "always" })).EnsureSuccessStatusCode();
+        app.Time.Advance(TimeSpan.FromMinutes(15));
+        var expired = await Today(viewer);
+        Assert.Equal(2, expired.GetProperty("count").GetInt32());
+        Assert.Empty(expired.GetProperty("stickers").EnumerateArray());
+        (await viewer.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "today" })).EnsureSuccessStatusCode();
+        var hidden = await Today(viewer);
+        Assert.True(hidden.GetProperty("paused").GetBoolean());
+        Assert.Equal(0, hidden.GetProperty("count").GetInt32());
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("campus").ValueKind);
+        Assert.Equal(JsonValueKind.Null, hidden.GetProperty("next").ValueKind);
+    }
+
+    [Fact]
+    public async Task Only_the_shared_gap_is_visible_and_invisible_mode_lasts_until_Oman_midnight()
+    {
+        using var app = new ClockedApi();
+        var now = app.Time.GetUtcNow();
+        // Move forward so the test client's real-time cookie jar accepts the sign-in cookies.
+        var before = new DateTimeOffset(now.UtcDateTime.Date.AddDays(1).AddHours(7.5), TimeSpan.Zero);
+        app.Time.Advance(before - now);
+        var a = await Student("25-9051", app.Browser());
+        var b = await Student("25-9052", app.Browser());
+        await SeedSharedGap(app);
         (await Request(b, await Invite(a))).EnsureSuccessStatusCode();
         var id = (await List(a)).GetProperty("incoming")[0].GetProperty("id").GetInt32();
         (await a.PostAsync($"{Root}/{id}/accept", null)).EnsureSuccessStatusCode();

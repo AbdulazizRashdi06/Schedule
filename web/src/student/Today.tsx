@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, Navigate } from 'react-router-dom'
 import { DAY_LONG, DAY_SHORT, fmtTime } from '../lib/time'
-import { TYPE_NAME, addDays, changeLine, changeTag, clashOn, clock, fmtDate, fmtDuration, isoDate, nowMinutes, onDate, sessionCode, sessionHref, type Session } from '../lib/slots'
+import { TYPE_NAME, addDays, campusTime, changeLine, changeTag, clashOn, clock, fmtDate, fmtDuration, isoDate, nowMinutes, onDate, sessionCode, sessionHref, type Session } from '../lib/slots'
 import { Button, ErrorText, Sk, cx } from '../components/ui'
 import { useHome, useViewer } from '../lib/viewer'
 import TeachBanner from '../teacher/TeachBanner'
@@ -9,6 +9,10 @@ import { MenuSheet } from './StudentShell'
 import { Icon, NeedsSection, TimeText, useNow } from './timetable'
 import { LabNav } from './labNav'
 import RatePrompt from './RatePrompt'
+import { BreakCount, ConnectionsHint, StatusShortcut } from './TodayFriends'
+import { useTodayFriends } from './useTodayFriends'
+import { prefs } from '../lib/prefs'
+import SnapLabel from './SnapLabel'
 
 /**
  * A class's link: inside the home page, a class opens its session page and one of your own slots opens to edit;
@@ -33,7 +37,7 @@ function useClassLink() {
 }
 
 /** The same day actions remain available with upcoming classes, after classes, and on free days. */
-function DayActions({ date }: { date: Date }) {
+function DayActions({ date, connections = false }: { date: Date; connections?: boolean }) {
   const lab = useContext(LabNav)
   const viewer = useViewer()
   const { teach } = useHome()
@@ -47,12 +51,15 @@ function DayActions({ date }: { date: Date }) {
           {label}
         </button>
       )}
+      {connections && <Link to="/connections" className="label flex min-h-11 items-center gap-1 text-[12px] link-hover">
+        Connections <Icon name="out" className="size-4" />
+      </Link>}
       <WeekLink />
     </div>
   )
 }
 
-export default function Today() {
+export default function Today({ active = true }: { active?: boolean }) {
   const viewer = useViewer()
   const student = viewer.mode === 'student'
   const { me, teach, tt, sessions, ghosts, error, offline, retry } = useHome()
@@ -92,17 +99,18 @@ export default function Today() {
             <p className="label text-[12px] tracking-[0.14em]">
               {DAY_SHORT[now.getDay()]} {fmtDate(now)}
             </p>
-            <h1 className="display text-[76px] leading-[0.86] tracking-[-0.05em]">Today.</h1>
-            {tt?.updatedAt && <p className="label pt-2 text-[11px] text-muted">Schedule updated {updatedWhen(new Date(tt.updatedAt), now)}</p>}
+            <h1 className="display text-[min(20.5vw,76px)] leading-[0.86] tracking-[-0.05em]">Today.</h1>
+            {tt?.updatedAt && <p className="label pt-2 text-[11px] text-muted">Schedule updated {updatedWhen(campusTime(new Date(tt.updatedAt)), now)}</p>}
           </div>
           <button
             type="button"
             onClick={() => (lab ? lab.menu() : setMenu(true))}
             aria-label="Open menu"
             aria-expanded={menu}
-            className="press label mt-1 flex h-12 shrink-0 items-center rounded-full border-[2.5px] border-navy px-[18px] text-[12px] tint"
+            className="press label relative mt-1 flex h-12 shrink-0 items-center rounded-full border-[2.5px] border-navy px-[18px] text-[12px] tint"
           >
             Menu
+            {prefs.swipe === 'snap' && <SnapLabel small />}
           </button>
         </header>
 
@@ -123,7 +131,7 @@ export default function Today() {
                 </>
               ) : next ? (
                 <>
-                  <NextCard s={next} nowMin={nowMin} date={now} />
+                  <NextCard s={next} nowMin={nowMin} date={now} friends={student && active && !offline} />
                   {rest.length + off.length > 0 ? <List title={rest.length > 0 ? 'Later today' : 'Not on today'} sessions={rest} ghosts={off} date={now} /> : <LastOne>Nothing after this today</LastOne>}
                 </>
               ) : today.length > 0 ? (
@@ -151,7 +159,7 @@ export default function Today() {
             </>
           )
         )}
-        {tt && <DayActions date={now} />}
+        {tt && <DayActions date={now} connections={student && !!lab && !offline && !next} />}
       </div>
       {!lab && student && <MenuSheet open={menu} onClose={() => setMenu(false)} me={me} />}
     </div>
@@ -190,9 +198,10 @@ export function DayHome({ date, offset, sessions, ghosts, dayOff }: { date: Date
             type="button"
             onClick={() => lab?.menu()}
             aria-label="Open menu"
-            className="press label mt-1 flex h-12 shrink-0 items-center rounded-full border-[2.5px] border-navy px-[18px] text-[12px] tint"
+            className="press label relative mt-1 flex h-12 shrink-0 items-center rounded-full border-[2.5px] border-navy px-[18px] text-[12px] tint"
           >
             Menu
+            {prefs.swipe === 'snap' && <SnapLabel small />}
           </button>
         </header>
         <div className="pt-[22px]" />
@@ -339,9 +348,12 @@ function LiveCard({ s, nowMin, date }: { s: Session; nowMin: number; date: Date 
 }
 
 /** Between classes: a countdown to the next one. */
-function NextCard({ s, nowMin, date }: { s: Session; nowMin: number; date: Date }) {
-  const link = useClassLink()
+function NextCard({ s, nowMin, date, friends }: { s: Session; nowMin: number; date: Date; friends: boolean }) {
+  const summary = useTodayFriends(friends)
   const until = s.start - nowMin
+  const shared = until >= 30 && summary?.joined && !summary.paused && summary.count > 0
+  const shortcut = summary?.joined && (summary.hasFriends || summary.campus || summary.paused)
+  const link = useClassLink()
   const hint =
     until <= 20
       ? 'Head over now, it’s a short walk.'
@@ -350,28 +362,36 @@ function NextCard({ s, nowMin, date }: { s: Session; nowMin: number; date: Date 
         : s.start >= 12 * 60 && s.start <= 15 * 60
           ? 'Time for lunch first.'
           : `Plenty of time. It starts at ${fmtTime(s.meeting.start)}.`
+  const remaining = until < 60 ? `${until} min` : fmtDuration(until)
   return (
-    <Link {...link(s)} className="press mx-3 flex flex-col gap-3.5 rounded-[32px] bg-navy p-[22px] text-cream">
-      <span className="flex flex-wrap items-center gap-2">
-        <span className="label text-[12px] tracking-[0.14em] text-ice">Next in</span>
-        <Tags s={s} date={date} dark />
-      </span>
-      <span aria-live="polite" className="display text-[96px] leading-[0.8] tracking-[-0.06em] text-sky tabular-nums">
-        {/* Re-keyed so the new number slides in each time it changes. */}
-        <span key={until} className="tick">
-          {until < 60 ? until : fmtDuration(until)}
-        </span>
-        {until < 60 && ' min'}
-      </span>
-      <span className="flex flex-col gap-1">
-        <span className="display text-[30px] leading-none tracking-[-0.02em] break-words hyphens-auto">{s.cls.name}</span>
-        <span className="text-[15px] text-ice">
-          {TYPE_NAME[s.type]}
-          {s.meeting.room ? ` in ${s.meeting.room}` : ''}, starts {fmtTime(s.meeting.start)}
-        </span>
-      </span>
-      <span className="border-t-[1.5px] border-navy-line pt-3 text-[14px] font-semibold text-ice">{hint}</span>
-    </Link>
+    <div className="relative mx-3 rounded-[32px] bg-navy text-cream [container-type:inline-size]">
+      <div className="px-[clamp(17px,6cqw,22px)]">
+        {shared && <BreakCount summary={summary} />}
+        <Link {...link(s)} className={cx('press flex flex-col', shared ? 'relative min-h-[36cqw] justify-center gap-1.5 py-4 pr-6' :
+          'gap-3.5 pt-[22px]', !shared && (summary ? 'pb-3.5' : 'pb-[22px]'))}>
+          <span className={cx('flex flex-wrap items-center gap-2', !shared && shortcut && 'pr-[37cqw]')}>
+            <span className={cx('label tracking-[0.14em]', shared ? 'text-[11px] text-sky' : 'text-[12px] text-ice')}>
+              {shared ? `Next class · in ${remaining}` : 'Next in'}
+            </span>
+            <Tags s={s} date={date} dark />
+          </span>
+          {!shared && <span aria-live="polite" className="display text-[min(26cqw,96px)] leading-[0.8] tracking-[-0.06em] text-sky tabular-nums">
+            <span key={until} className="tick">{remaining}</span>
+          </span>}
+          <span className="flex flex-col gap-1">
+            <span className="display text-[30px] leading-none tracking-[-0.02em] wrap-anywhere hyphens-auto">{s.cls.name}</span>
+            <span className="text-[15px] text-ice">
+              {TYPE_NAME[s.type]}
+              {s.meeting.room ? ` in ${s.meeting.room}` : ''}, starts {fmtTime(s.meeting.start)}
+            </span>
+          </span>
+          {shared && <Icon name="back" className="absolute top-1/2 right-0 size-[18px] rotate-180" />}
+          {!summary && <span className="border-t-[1.5px] border-navy-line pt-3 text-[14px] font-semibold text-ice">{hint}</span>}
+        </Link>
+        {summary && !shared && <ConnectionsHint summary={summary} />}
+        {shortcut && <StatusShortcut summary={summary} />}
+      </div>
+    </div>
   )
 }
 

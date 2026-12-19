@@ -14,7 +14,7 @@ public sealed class MigrationTests : IDisposable
     [
         "BlockedEmails", "ClassChanges", "OfficeHours", "TeachNotices", "TeacherNames", "TeacherPushSubscriptions",
         "TeacherSections", "TeacherSeens", "TeacherSlots", "Teachers", "FriendLinks", "FriendProfiles", "CampusStatuses",
-        "ReusableInvites", "FriendInviteUses",
+        "ReusableInvites", "FriendInviteUses", "CampusShares",
     ];
 
     readonly SqliteConnection conn = new("Data Source=:memory:");
@@ -95,6 +95,7 @@ public sealed class MigrationTests : IDisposable
         Assert.Empty(db.FriendProfiles);
         Assert.Empty(db.FriendLinks);
         Assert.Empty(db.CampusStatuses);
+        Assert.Empty(db.CampusShares);
         Assert.Empty(db.ReusableInvites);
         Assert.Empty(db.FriendInviteUses);
         Assert.Empty(db.Teachers);
@@ -106,14 +107,15 @@ public sealed class MigrationTests : IDisposable
     {
         var all = db.GetService<IMigrationsAssembly>();
         var ids = all.Migrations.Keys.Order().ToList();
-        Assert.EndsWith("_ReusableFriendInvites", ids[^1]);
-        Assert.EndsWith("_CampusMode", ids[^2]);
-        Assert.EndsWith("_StudentFriends", ids[^3]);
-        Assert.EndsWith("_Teachers", ids[^4]);
-        Assert.EndsWith("_S1AuthBinding", ids[^5]);
+        Assert.EndsWith("_SelectedCampusFriends", ids[^1]);
+        Assert.EndsWith("_ReusableFriendInvites", ids[^2]);
+        Assert.EndsWith("_CampusMode", ids[^3]);
+        Assert.EndsWith("_StudentFriends", ids[^4]);
+        Assert.EndsWith("_Teachers", ids[^5]);
+        Assert.EndsWith("_S1AuthBinding", ids[^6]);
         Assert.Single(ids, id => id.EndsWith("_Teachers"));
 
-        var up = ids.TakeLast(4).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
+        var up = ids.TakeLast(5).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
         Assert.All(up, o => Assert.True(o is CreateTableOperation or CreateIndexOperation, $"{o.GetType().Name} is not additive."));
         Assert.Equal(NewTables.Order(), up.OfType<CreateTableOperation>().Select(o => o.Name).Order());
         Assert.All(up.OfType<CreateIndexOperation>(), o => Assert.Contains(o.Table, NewTables));
@@ -147,6 +149,34 @@ public sealed class MigrationTests : IDisposable
         var kept = db.FriendProfiles.Include(p => p.ReusableInvite).Single(p => p.StudentId == b.Id);
         Assert.Equal("old", kept.InviteHash);
         Assert.Null(kept.ReusableInvite);
+    }
+
+    [Fact]
+    public void Selecting_friends_preserves_existing_all_friend_statuses_without_copying_them()
+    {
+        db.GetService<IMigrator>().Migrate("ReusableFriendInvites");
+        var student = new Student { UniversityId = "25-9513", Email = "demo@example.test" };
+        db.Students.Add(student);
+        db.SaveChanges();
+        var expires = DateTimeOffset.UtcNow.AddMinutes(30);
+        db.FriendProfiles.Add(new FriendProfile
+        {
+            StudentId = student.Id, Alias = "Luna",
+            CampusStatus = new CampusStatus { Kind = "study", ExpiresAt = expires }
+        });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        var before = Schema();
+
+        db.Database.Migrate();
+
+        var after = Schema();
+        foreach (var (name, sql) in before) Assert.Equal(sql, after[name]);
+        var status = db.CampusStatuses.Single();
+        Assert.Equal(student.Id, status.StudentId);
+        Assert.Equal("study", status.Kind);
+        Assert.Equal(expires.ToUnixTimeMilliseconds(), status.ExpiresAt.ToUnixTimeMilliseconds());
+        Assert.Empty(db.CampusShares);
     }
 
     [Fact]

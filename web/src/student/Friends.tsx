@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
+import { minutes } from '../lib/time'
 import { Button, Confirm, ErrorText, Icon, Sheet, Sk, TextField, Toast, cx, useToast } from '../components/ui'
 import ConnectionsHeader from './ConnectionsHeader'
 import { AliasForm, FriendRow, FriendsArt, type Friend, type Person } from './FriendCards'
 import { InviteSheet, ReceivedInvite, type Invite } from './FriendInvite'
-import { CampusButton, CampusPicker, type CampusStatus } from './CampusMode'
+import { CampusButton, CampusPicker, type OwnCampusStatus } from './CampusMode'
 
 type Pause = 'off' | 'today' | 'always'
 type Overview = {
@@ -13,7 +14,7 @@ type Overview = {
   setupDone: boolean
   minute: number
   serverNow: number
-  campus: CampusStatus | null
+  campus: OwnCampusStatus | null
   pause: Pause
   inviteExpires: number | null
   inviteReusable: boolean
@@ -32,9 +33,11 @@ const choices: Record<Pause, string> = { off: 'Off', today: 'Until tomorrow', al
 
 export default function Friends() {
   const navigate = useNavigate()
-  const token = useLocation().hash.slice(1)
+  const location = useLocation()
+  const token = location.hash.slice(1)
   const [data, setData] = useState<Overview & { requestedAt: number }>()
-  const [sheet, setSheet] = useState<'invite' | 'pause' | 'campus' | 'alias' | number>()
+  const [sheet, setSheet] = useState<'invite' | 'pause' | 'campus' | 'alias' | 'breaks' | number | undefined>(() =>
+    location.state?.action === 'campus' ? 'campus' : location.state?.action === 'breaks' ? 'breaks' : undefined)
   const [invite, setInvite] = useState<Invite | null>(null)
   const [decision, setDecision] = useState<Decision>()
   const [busy, setBusy] = useState(false)
@@ -51,7 +54,7 @@ export default function Friends() {
       if (request !== version.current) return
       result.friends.sort((a, b) => (a.sharedBreak?.start ?? '99').localeCompare(b.sharedBreak?.start ?? '99'))
       setData({ ...result, requestedAt })
-      if (result.pause !== 'off') setSheet(current => current === 'campus' ? undefined : current)
+      if (result.pause !== 'off') setSheet(current => current === 'campus' || current === 'breaks' ? undefined : current)
       setInvite(prev => prev?.expires === result.inviteExpires && prev.reusable === result.inviteReusable ? prev : null)
       setError('')
     } catch (e) {
@@ -139,6 +142,8 @@ export default function Friends() {
   const dismiss = () => navigate('/connections', { replace: true })
   const close = () => setSheet(undefined)
   const selected = data?.friends.find(p => p.id === sheet)
+  const currentBreaks = data?.friends.filter(p => p.sharedBreak && minutes(p.sharedBreak.start) <= data.minute &&
+    minutes(p.sharedBreak.end) > data.minute).sort((a, b) => b.sharedBreak!.end.localeCompare(a.sharedBreak!.end)) ?? []
   const paused = data?.pause !== 'off'
   return (
     <div className="min-h-dvh bg-cream text-navy">
@@ -182,7 +187,7 @@ export default function Friends() {
 
               {data.incoming.length > 0 && <section className={card}>
                 <h2 className={heading}>Requests ({data.incoming.length})</h2>
-                <p className={hint}>Aliases can repeat. Check the request number with your friend. Accepting shares your breaks and any status you set.</p>
+                <p className={hint}>Aliases can repeat. Check the request number with your friend. Accepting shares your breaks. You choose who sees each status.</p>
                 {data.incoming.map(p => <div key={p.id} className="border-t border-navy/10 pt-3">
                   <strong className="text-lg">{p.alias}</strong> <span className="label text-xs text-muted">#{p.id}</span>
                   <div className="mt-2 flex flex-wrap gap-1 [&>button]:px-3">
@@ -233,9 +238,17 @@ export default function Friends() {
                   save={alias => run(async () => { await api.put(root + '/alias', { alias, previousAlias: data.alias }); close() }, 'Alias updated')} />
               </Sheet>
               <Sheet open={sheet === 'campus' && !paused} onClose={close} label="Campus Mode">
-                <CampusPicker status={data.campus} busy={busy} close={close}
-                  save={(kind, minutes) => run(async () => { await api.put(root + '/campus', { kind, minutes }); close() }, 'Status shared')}
+                <CampusPicker status={data.campus} friends={data.friends} busy={busy} close={close}
+                  save={post => run(async () => { await api.put(root + (post.friendIds ? '/campus/selected' : '/campus'), post); close() }, 'Status shared')}
                   clear={() => run(async () => { await api.del(root + '/campus'); close() }, 'Status cleared')} />
+              </Sheet>
+              <Sheet open={sheet === 'breaks' && !paused} onClose={close} label="Shared breaks now">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className={heading}>Shared breaks now</h2>
+                  <button type="button" aria-label="Close" className="press grid size-11 shrink-0 place-items-center rounded-full bg-paper" onClick={close}><Icon name="x" /></button>
+                </div>
+                <p className={hint}>{currentBreaks.length ? 'Your timetable overlap with each friend. They may be off campus.' : 'No shared breaks right now.'}</p>
+                {currentBreaks.map(p => <FriendRow key={p.id} person={p} minute={data.minute} paused={paused} onClick={() => setSheet(p.id)} />)}
               </Sheet>
               <Sheet open={sheet === 'pause'} onClose={close} label="Invisible mode">
                 <h2 className={heading}>Invisible mode</h2>
@@ -255,7 +268,10 @@ export default function Friends() {
                   void run(async () => { await api.put(root + '/' + selected.id + '/nickname', { nickname }); close() }, 'Nickname saved')
                 }}>
                   <div className="flex items-center justify-between">
+                  <div>
                     <h2 className={heading}>{selected.alias}</h2>
+                    <p className="text-sm font-semibold text-muted">Connection #{selected.id}</p>
+                  </div>
                     <button type="button" aria-label="Close" className="press grid size-11 place-items-center rounded-full bg-paper" onClick={close}><Icon name="x" /></button>
                   </div>
                   <TextField label="Private nickname · Only you see it" name="nickname" maxLength={30} defaultValue={selected.nickname ?? ''} placeholder={selected.alias} />

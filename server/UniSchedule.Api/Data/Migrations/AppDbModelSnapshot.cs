@@ -176,6 +176,30 @@ namespace UniSchedule.Api.Data.Migrations
                     b.ToTable("AppSettings");
                 });
 
+            modelBuilder.Entity("UniSchedule.Api.Data.CampusShare", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("FriendLinkId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("StudentId", "FriendLinkId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("FriendLinkId");
+
+                    b.ToTable("CampusShares");
+                });
+
             modelBuilder.Entity("UniSchedule.Api.Data.CampusStatus", b =>
                 {
                     b.Property<int>("StudentId")
@@ -1988,6 +2012,21 @@ namespace UniSchedule.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("UniSchedule.Api.Data.CampusShare", b =>
+                {
+                    b.HasOne("UniSchedule.Api.Data.FriendLink", null)
+                        .WithMany()
+                        .HasForeignKey("FriendLinkId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniSchedule.Api.Data.FriendProfile", null)
+                        .WithMany("CampusShares")
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UniSchedule.Api.Data.CampusStatus", b =>
                 {
                     b.HasOne("UniSchedule.Api.Data.FriendProfile", null)
@@ -2507,6 +2546,8 @@ namespace UniSchedule.Api.Data.Migrations
 
             modelBuilder.Entity("UniSchedule.Api.Data.FriendProfile", b =>
                 {
+                    b.Navigation("CampusShares");
+
                     b.Navigation("CampusStatus");
 
                     b.Navigation("ReusableInvite");

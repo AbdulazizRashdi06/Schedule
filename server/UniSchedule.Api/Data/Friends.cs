@@ -10,6 +10,7 @@ public class FriendProfile
     public DateTimeOffset? InviteExpiresAt { get; set; }
     public ReusableInvite? ReusableInvite { get; set; }
     public CampusStatus? CampusStatus { get; set; }
+    public List<CampusShare> CampusShares { get; set; } = [];
 }
 
 /// <summary>Only a reusable invitation can be reopened by its owner. Both modes use the profile's hash and expiry.</summary>
@@ -27,10 +28,20 @@ public class FriendInviteUse
     public int RequesterId { get; set; }
 }
 
-/// <summary>One explicit, temporary choice per profile. Replacing it keeps no history.</summary>
+/// <summary>A temporary status for all approved friends.</summary>
 public class CampusStatus
 {
     public int StudentId { get; set; }
+    public string Kind { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+}
+
+/// <summary>Selected-only statuses live exclusively on the chosen friendships. Deleting the last
+/// share ends the status, and reconnecting creates a new link without access.</summary>
+public class CampusShare
+{
+    public int StudentId { get; set; }
+    public int FriendLinkId { get; set; }
     public string Kind { get; set; } = "";
     public DateTimeOffset ExpiresAt { get; set; }
 }

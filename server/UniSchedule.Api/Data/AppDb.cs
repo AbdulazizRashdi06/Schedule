@@ -40,6 +40,7 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<FriendProfile> FriendProfiles => Set<FriendProfile>();
     public DbSet<FriendLink> FriendLinks => Set<FriendLink>();
     public DbSet<CampusStatus> CampusStatuses => Set<CampusStatus>();
+    public DbSet<CampusShare> CampusShares => Set<CampusShare>();
     public DbSet<ReusableInvite> ReusableInvites => Set<ReusableInvite>();
     public DbSet<FriendInviteUse> FriendInviteUses => Set<FriendInviteUse>();
     public DbSet<StudyGroup> StudyGroups => Set<StudyGroup>();
@@ -229,6 +230,13 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
             e.HasKey(x => x.StudentId);
             e.Property(x => x.StudentId).ValueGeneratedNever();
             e.HasOne<FriendProfile>().WithOne(p => p.CampusStatus).HasForeignKey<CampusStatus>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.ExpiresAt);
+        });
+        m.Entity<CampusShare>(e =>
+        {
+            e.HasKey(x => new { x.StudentId, x.FriendLinkId });
+            e.HasOne<FriendProfile>().WithMany(p => p.CampusShares).HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<FriendLink>().WithMany().HasForeignKey(x => x.FriendLinkId).OnDelete(DeleteBehavior.Cascade);
             e.HasIndex(x => x.ExpiresAt);
         });
         m.Entity<StudyGroup>(e => e.HasIndex(x => x.InviteCode).IsUnique());

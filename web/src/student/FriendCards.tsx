@@ -10,9 +10,9 @@ export type Friend = Person & { nickname: string | null; sharedBreak: { start: s
 const note = 'text-[15px] leading-snug font-semibold text-muted'
 
 /** Two of the rounded timetable tiles from sign-in, meeting in the gap. */
-export function FriendsArt() {
+export function FriendsArt({ onNavy = false }: { onNavy?: boolean }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 224 122" className="mx-auto w-[184px] max-w-full">
+    <svg aria-hidden="true" viewBox="0 0 224 122" className={onNavy ? 'w-full' : 'mx-auto w-[184px] max-w-full'}>
       <g fill="var(--p-navy)">
         <g transform="rotate(-12 79 62)">
           <rect x="37" y="22" width="84" height="84" rx="26" fill="var(--p-sky)" />
@@ -26,8 +26,8 @@ export function FriendsArt() {
             <path d="M126 64q5-10 10 0m14 0q5-10 10 0M132 76q11 14 22 0" />
           </g>
         </g>
-        <path fill="var(--color-tan)" d="M143 0q1 13 14 14-13 1-14 14-1-13-14-14 13-1 14-14M22 74q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10" />
-        <path d="m198 54 10-6m-8 17 12 1M29 33l-10-7m19-3-4-11" fill="none" stroke="var(--color-navy)" strokeWidth="4" strokeLinecap="round" />
+        <path fill={onNavy ? '#eca658' : 'var(--color-tan)'} d="M143 0q1 13 14 14-13 1-14 14-1-13-14-14 13-1 14-14M22 74q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10" />
+        <path d="m198 54 10-6m-8 17 12 1M29 33l-10-7m19-3-4-11" fill="none" stroke={onNavy ? 'var(--p-ice)' : 'var(--color-navy)'} strokeWidth="4" strokeLinecap="round" />
       </g>
     </svg>
   )
