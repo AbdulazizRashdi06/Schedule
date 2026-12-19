@@ -532,6 +532,67 @@ namespace UniSchedule.Api.Data.Migrations
                     b.ToTable("FeedbackResponses");
                 });
 
+            modelBuilder.Entity("UniSchedule.Api.Data.FriendLink", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RecipientId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("RecipientNickname")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SenderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("SenderNickname")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RecipientId");
+
+                    b.HasIndex("SenderId", "RecipientId")
+                        .IsUnique();
+
+                    b.ToTable("FriendLinks");
+                });
+
+            modelBuilder.Entity("UniSchedule.Api.Data.FriendProfile", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Alias")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("InviteExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("InviteHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("PausedUntil")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("StudentId");
+
+                    b.HasIndex("InviteHash")
+                        .IsUnique();
+
+                    b.ToTable("FriendProfiles");
+                });
+
             modelBuilder.Entity("UniSchedule.Api.Data.GroupMember", b =>
                 {
                     b.Property<int>("Id")
@@ -1998,6 +2059,30 @@ namespace UniSchedule.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("UniSchedule.Api.Data.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UniSchedule.Api.Data.FriendLink", b =>
+                {
+                    b.HasOne("UniSchedule.Api.Data.Student", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("UniSchedule.Api.Data.Student", null)
+                        .WithMany()
+                        .HasForeignKey("SenderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("UniSchedule.Api.Data.FriendProfile", b =>
+                {
                     b.HasOne("UniSchedule.Api.Data.Student", null)
                         .WithMany()
                         .HasForeignKey("StudentId")

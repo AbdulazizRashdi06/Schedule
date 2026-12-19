@@ -1,0 +1,237 @@
+using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using UniSchedule.Api.Auth;
+using UniSchedule.Api.Data;
+
+namespace UniSchedule.Api.Students;
+
+/// <summary>Friendship is independent of group membership. Only relationship IDs leave the server.</summary>
+public static class FriendEndpoints
+{
+    public record ProfileBody(string? Alias, string? Pause);
+    public record RequestBody(string? Token);
+    public record NicknameBody(string? Nickname);
+    public record BlockBody(int[]? GroupIds);
+
+    const string Pending = "pending", Accepted = "accepted", Blocked = "blocked";
+    static readonly TimeSpan Oman = TimeSpan.FromHours(4);
+    static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
+    static IResult InvalidInvite() => Errors.NotFound("This invitation isn't available. Ask for a new one.");
+
+    // The preview and redemption use the same checks. Neither distinguishes expired,
+    // blocked, already used, or self-invites. Never put the token in an API URL.
+    static async Task<FriendProfile?> Inviter(AppDb db, int me, string? token, DateTimeOffset now, CancellationToken ct)
+    {
+        if (token is not { Length: 48 } || !token.All(char.IsAsciiHexDigit)) return null;
+        var hash = Hash(token);
+        var owner = await db.FriendProfiles.SingleOrDefaultAsync(x => x.InviteHash == hash && x.InviteExpiresAt > now, ct);
+        if (owner is null || owner.StudentId == me) return null;
+        var other = owner.StudentId;
+        var cutoff = now.AddDays(-14);
+        var linked = await db.FriendLinks.AnyAsync(l => (l.State != Pending || l.CreatedAt > cutoff) &&
+            ((l.SenderId == me && l.RecipientId == other) || (l.SenderId == other && l.RecipientId == me)), ct);
+        return linked ? null : owner;
+    }
+
+    static IQueryable<FriendLink> Mine(AppDb db, int me, DateTimeOffset now)
+    {
+        var cutoff = now.AddDays(-14);
+        return db.FriendLinks.Where(l => (l.SenderId == me || (l.RecipientId == me && l.State != Blocked))
+            && (l.State != Pending || l.CreatedAt > cutoff));
+    }
+
+    static IQueryable<StudyGroup> SharedGroups(AppDb db, int me, int other) =>
+        db.StudyGroups.Where(g => g.Members.Any(m => m.StudentId == me) && g.Members.Any(m => m.StudentId == other));
+
+    // An unapproved invite link must not allow its holder to discover the inviter's groups.
+    static Task<FriendLink?> Blockable(AppDb db, int me, int id, DateTimeOffset now, CancellationToken ct) =>
+        Mine(db, me, now).SingleOrDefaultAsync(l => l.Id == id &&
+            (l.State == Accepted || (l.State == Pending && l.RecipientId == me)), ct);
+
+    public static void MapFriends(this RouteGroupBuilder api)
+    {
+        var friends = api.MapGroup("/me/friends").RequireAuthorization(Session.StudentPolicy);
+        friends.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            http.Response.Headers.CacheControl = "no-store";
+            if (HttpMethods.IsGet(http.Request.Method) || http.Request.Path == "/api/me/friends/invite/preview")
+                return await next(context);
+
+            // SQLite takes a write lock before the first read. In particular two people cannot
+            // redeem a single invitation, and a concurrent join cannot race a confirmed block.
+            var db = http.RequestServices.GetRequiredService<AppDb>();
+            var ct = http.RequestAborted;
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var result = await next(context);
+            if (result is IStatusCodeHttpResult { StatusCode: >= 200 and < 300 })
+            {
+                await db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+            }
+            return result;
+        });
+
+        friends.MapGet("", async (HttpContext http, AppDb db, TimeProvider clock, IConfiguration config, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            var now = clock.GetUtcNow();
+            var profile = await db.FriendProfiles.FindAsync([me], ct);
+            var setupDone = await db.Students.AnyAsync(s => s.Id == me && s.SetupStep == "done" &&
+                s.SetupCompletedAt != null && db.Semesters.Any(sem => sem.IsCurrent && sem.Id == s.SetupSemesterId), ct);
+            var pause = profile?.PausedUntil is { } until && until > now
+                ? until.Year == 9999 ? "always" : "today"
+                : "off";
+            var links = await (from link in Mine(db, me, now)
+                               join other in db.FriendProfiles on (link.SenderId == me ? link.RecipientId : link.SenderId) equals other.StudentId
+                               orderby link.Id descending
+                               select new { link, other.StudentId, other.Alias, other.PausedUntil }).ToListAsync(ct);
+            var visible = links.Where(x => x.link.State == Accepted && !(x.PausedUntil > now)).Select(x => x.StudentId).ToArray();
+            Dictionary<int, FriendBreaks.Window> breaks = pause == "off" && visible.Length > 0
+                ? await FriendBreaks.ForAsync(db, me, visible, clock, config, ct) : [];
+            return Results.Ok(new
+            {
+                alias = profile?.Alias,
+                setupDone,
+                minute = (int)now.ToOffset(Oman).TimeOfDay.TotalMinutes,
+                inviteExpires = profile?.InviteExpiresAt is { } expires && expires > now ? expires.ToUnixTimeMilliseconds() : (long?)null,
+                pause,
+                friends = links.Where(x => x.link.State == Accepted).Select(x => new
+                {
+                    x.link.Id, x.Alias,
+                    nickname = x.link.SenderId == me ? x.link.SenderNickname : x.link.RecipientNickname,
+                    sharedBreak = breaks.GetValueOrDefault(x.StudentId)
+                }),
+                incoming = links.Where(x => x.link.State == Pending && x.link.RecipientId == me).Select(x => new { x.link.Id, x.Alias }),
+                outgoing = links.Where(x => x.link.State == Pending && x.link.SenderId == me).Select(x => new { x.link.Id, x.Alias }),
+                blocked = links.Where(x => x.link.State == Blocked).Select(x => new { x.link.Id, x.Alias })
+            });
+        });
+
+        friends.MapPut("/profile", async (ProfileBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var alias = body.Alias?.Trim();
+            if (alias is not { Length: >= 3 and <= 8 } || !alias.All(char.IsAsciiLetter))
+                return Errors.BadRequest("Use 3–8 English letters for your alias.");
+            if (body.Pause is not ("off" or "today" or "always")) return Errors.BadRequest("Choose a sharing setting.");
+            var me = http.User.Id();
+            var profile = await db.FriendProfiles.FindAsync([me], ct);
+            if (profile is null)
+            {
+                profile = new FriendProfile { StudentId = me, Alias = alias };
+                db.FriendProfiles.Add(profile);
+            }
+            profile.Alias = alias;
+            profile.PausedUntil = body.Pause switch
+            {
+                "always" => DateTimeOffset.MaxValue,
+                "today" => new DateTimeOffset(clock.GetUtcNow().ToOffset(Oman).Date.AddDays(1), Oman).ToUniversalTime(),
+                _ => null
+            };
+            return Results.NoContent();
+        });
+
+        friends.MapPost("/invite", async (HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var profile = await db.FriendProfiles.FindAsync([http.User.Id()], ct);
+            if (profile is null) return Errors.Conflict("Choose an alias first.");
+            var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
+            profile.InviteHash = Hash(token);
+            profile.InviteExpiresAt = clock.GetUtcNow().AddDays(1);
+            return Results.Ok(new { token, expires = profile.InviteExpiresAt.Value.ToUnixTimeMilliseconds() });
+        });
+
+        friends.MapDelete("/invite", async (HttpContext http, AppDb db, CancellationToken ct) =>
+        {
+            var profile = await db.FriendProfiles.FindAsync([http.User.Id()], ct);
+            if (profile is null) return Errors.NotFound();
+            profile.InviteHash = null;
+            profile.InviteExpiresAt = null;
+            return Results.NoContent();
+        });
+
+        friends.MapPost("/invite/preview", async (RequestBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var owner = await Inviter(db, http.User.Id(), body.Token, clock.GetUtcNow(), ct);
+            return owner is null ? InvalidInvite() : Results.Ok(new { owner.Alias });
+        });
+
+        friends.MapPost("/request", async (RequestBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            if (!await db.FriendProfiles.AnyAsync(x => x.StudentId == me, ct)) return Errors.Conflict("Choose an alias first.");
+            var now = clock.GetUtcNow();
+            var owner = await Inviter(db, me, body.Token, now, ct);
+            if (owner is null) return InvalidInvite();
+            var other = owner.StudentId;
+            var cutoff = now.AddDays(-14);
+            await db.FriendLinks.Where(l => l.State == Pending && l.CreatedAt <= cutoff).ExecuteDeleteAsync(ct);
+            owner.InviteHash = null;
+            owner.InviteExpiresAt = null;
+            db.FriendLinks.Add(new FriendLink { SenderId = me, RecipientId = other, State = Pending, CreatedAt = now });
+            return Results.NoContent();
+        });
+
+        friends.MapPost("/{id:int}/accept", async (int id, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            var link = await Mine(db, me, clock.GetUtcNow()).SingleOrDefaultAsync(l =>
+                l.Id == id && l.State == Pending && l.RecipientId == me, ct);
+            if (link is null) return Errors.NotFound();
+            link.State = Accepted;
+            return Results.NoContent();
+        });
+
+        friends.MapPut("/{id:int}/nickname", async (int id, NicknameBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            var link = await Mine(db, me, clock.GetUtcNow()).SingleOrDefaultAsync(l => l.Id == id && l.State == Accepted, ct);
+            if (link is null) return Errors.NotFound();
+            var name = body.Nickname?.Trim();
+            if (string.IsNullOrEmpty(name)) name = null;
+            else if (name.Length > 30 || name.Any(char.IsControl)) return Errors.BadRequest("Use up to 30 characters for a nickname.");
+            if (link.SenderId == me) link.SenderNickname = name;
+            else link.RecipientNickname = name;
+            return Results.NoContent();
+        });
+
+        friends.MapDelete("/{id:int}", async (int id, string state, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var link = await Mine(db, http.User.Id(), clock.GetUtcNow()).SingleOrDefaultAsync(l => l.Id == id, ct);
+            if (link is null) return Errors.NotFound();
+            // A stale Cancel or Remove in a second tab must never silently undo a block.
+            if (link.State != state) return Errors.Conflict("This connection has changed. Refresh and try again.");
+            db.FriendLinks.Remove(link);
+            return Results.NoContent();
+        });
+
+        friends.MapGet("/{id:int}/overlap", async (int id, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            var link = await Blockable(db, me, id, clock.GetUtcNow(), ct);
+            if (link is null) return Errors.NotFound();
+            var other = link.SenderId == me ? link.RecipientId : link.SenderId;
+            var groups = await SharedGroups(db, me, other).OrderBy(g => g.Name).Select(g => new { g.Id, g.Name }).ToListAsync(ct);
+            return Results.Ok(new { groups });
+        });
+
+        friends.MapPost("/{id:int}/block", async (int id, BlockBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            var link = await Blockable(db, me, id, clock.GetUtcNow(), ct);
+            if (link is null) return Errors.NotFound();
+            var other = link.SenderId == me ? link.RecipientId : link.SenderId;
+            var groups = await SharedGroups(db, me, other).Select(g => g.Id).ToListAsync(ct);
+            if (body.GroupIds is null || !groups.Order().SequenceEqual(body.GroupIds.Order()))
+                return Errors.Conflict("Your shared groups changed. Review them again before blocking.");
+            if (groups.Count > 0)
+                await db.GroupMembers.Where(m => m.StudentId == me && groups.Contains(m.GroupId)).ExecuteDeleteAsync(ct);
+            link.State = Blocked;
+            link.SenderId = me;
+            link.RecipientId = other;
+            link.SenderNickname = link.RecipientNickname = null;
+            return Results.NoContent();
+        });
+    }
+}

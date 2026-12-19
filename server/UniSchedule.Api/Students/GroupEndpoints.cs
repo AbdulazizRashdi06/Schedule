@@ -40,6 +40,14 @@ public static class GroupEndpoints
     static Task<StudyGroup?> Mine(AppDb db, int groupId, int studentId, CancellationToken ct) =>
         db.StudyGroups.Include(g => g.Members).FirstOrDefaultAsync(g => g.Id == groupId && g.Members.Any(m => m.StudentId == studentId), ct);
 
+    // Hide the group itself on a conflict, so the link can't reveal who blocked whom.
+    static Task<StudyGroup?> ByInvite(AppDb db, string code, int id, CancellationToken ct) =>
+        db.StudyGroups.Include(g => g.Members).FirstOrDefaultAsync(g =>
+            g.InviteCode == code && g.Members.Any() &&
+            !g.Members.Any(m => db.FriendLinks.Any(f => f.State == "blocked" &&
+                ((f.SenderId == id && f.RecipientId == m.StudentId) ||
+                 (f.RecipientId == id && f.SenderId == m.StudentId)))), ct);
+
     static object Of(StudyGroup g, int me) => new
     {
         g.Id, g.Name, g.Kind, inviteCode = g.InviteCode, g.TravelMinutes, g.ArriveEarlyMinutes,
@@ -231,19 +239,19 @@ public static class GroupEndpoints
 
         invite.MapGet("", async (string code, HttpContext http, AppDb db, CancellationToken ct) =>
         {
-            var g = await db.StudyGroups.Include(x => x.Members).FirstOrDefaultAsync(x => x.InviteCode == code, ct);
-            // A group with nobody left in it is gone, even if its row was left behind.
-            if (g is null || g.Members.Count == 0) return Errors.NotFound("That invite link doesn't work any more. Ask for a new one.");
             var id = http.User.Id();
+            var g = await ByInvite(db, code, id, ct);
+            if (g is null) return Errors.NotFound("That invite link doesn't work any more. Ask for a new one.");
             return Results.Ok(new { g.Id, g.Name, g.Kind, members = g.Members.Count, joined = g.Members.Any(m => m.StudentId == id), full = g.Members.Count >= MaxMembers });
         });
 
         invite.MapPost("/join", async (string code, JoinBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
         {
+            // Take SQLite's write lock before checking for blocks, just as the block operation does.
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
             var id = http.User.Id();
-            var g = await db.StudyGroups.Include(x => x.Members).FirstOrDefaultAsync(x => x.InviteCode == code, ct);
-            // A group with nobody left in it is gone, even if its row was left behind.
-            if (g is null || g.Members.Count == 0) return Errors.NotFound("That invite link doesn't work any more. Ask for a new one.");
+            var g = await ByInvite(db, code, id, ct);
+            if (g is null) return Errors.NotFound("That invite link doesn't work any more. Ask for a new one.");
             if (Clean(body.DisplayName, 30, "your name for the group", out var display) is { } p) return Errors.BadRequest(p);
             var already = g.Members.FirstOrDefault(m => m.StudentId == id);
             if (already is not null) already.DisplayName = display;
@@ -254,6 +262,7 @@ public static class GroupEndpoints
                 g.Members.Add(new GroupMember { StudentId = id, DisplayName = display, JoinedAt = clock.GetUtcNow() });
             }
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return Results.Ok(Of(g, id));
         });
     }

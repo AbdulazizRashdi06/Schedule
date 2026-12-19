@@ -7,6 +7,7 @@ import { setUpMode } from './lib/prefs'
 import { setUpNative } from './lib/native'
 import Colours from './student/Colours'
 import Settings from './student/Settings'
+import Friends from './student/Friends'
 import Groups from './student/Groups'
 import FreeRooms from './student/FreeRooms'
 import Group from './student/Group'
@@ -57,7 +58,7 @@ function StudentOnly({ children }: { children: ReactNode }) {
   if (session.kind === 'admin') return <Navigate to="/admin" replace />
   // The installed app starts at "/" (and its shortcuts at "/?show=week" and "/rooms"): the query string goes along.
   if (session.kind === 'teacher') return <Navigate to={{ pathname: TEACHER_PAGE[location.pathname] ?? '/teach', search: location.pathname === '/' ? location.search : '' }} replace />
-  if (session.kind !== 'student') return <Navigate to="/login" replace />
+  if (session.kind !== 'student') return <Navigate to="/login" replace state={location.pathname === '/connections' ? { invite: location.hash } : null} />
   return children
 }
 
@@ -109,6 +110,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/edit" element={<StudentOnly><EditCourses /></StudentOnly>} />
           <Route path="/settings" element={<StudentOnly><Settings /></StudentOnly>} />
           <Route path="/colours" element={<StudentOnly><Colours /></StudentOnly>} />
+          <Route path="/connections" element={<StudentOnly><Friends /></StudentOnly>} />
           <Route path="/groups" element={<StudentOnly><Groups /></StudentOnly>} />
           <Route path="/rooms" element={<StudentOnly><FreeRooms /></StudentOnly>} />
           <Route path="/groups/:id" element={<StudentOnly><Group /></StudentOnly>} />

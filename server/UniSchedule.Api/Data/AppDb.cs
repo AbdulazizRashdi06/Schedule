@@ -37,6 +37,8 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<FeedbackPrompt> FeedbackPrompts => Set<FeedbackPrompt>();
     public DbSet<SyncToken> SyncTokens => Set<SyncToken>();
     public DbSet<Connection> Connections => Set<Connection>();
+    public DbSet<FriendProfile> FriendProfiles => Set<FriendProfile>();
+    public DbSet<FriendLink> FriendLinks => Set<FriendLink>();
     public DbSet<StudyGroup> StudyGroups => Set<StudyGroup>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
@@ -194,6 +196,19 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
         m.Entity<SyncToken>(e => e.HasIndex(x => x.Hash).IsUnique());
         m.Entity<AppSetting>(e => e.HasKey(x => x.Key));
         m.Entity<Connection>(e => e.HasIndex(x => x.Kind).IsUnique());
+        m.Entity<FriendProfile>(e =>
+        {
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.StudentId).ValueGeneratedNever();
+            e.HasIndex(x => x.InviteHash).IsUnique();
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<FriendLink>(e =>
+        {
+            e.HasIndex(x => new { x.SenderId, x.RecipientId }).IsUnique();
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.RecipientId).OnDelete(DeleteBehavior.Cascade);
+        });
         m.Entity<StudyGroup>(e => e.HasIndex(x => x.InviteCode).IsUnique());
         m.Entity<GroupMember>(e =>
         {

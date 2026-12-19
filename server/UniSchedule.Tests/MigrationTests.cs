@@ -7,13 +7,13 @@ using UniSchedule.Api.Data;
 
 namespace UniSchedule.Tests;
 
-/// <summary>The teachers migration only adds tables: a live database keeps every student, pick and device through it.</summary>
+/// <summary>The teacher and friend migrations only add tables: a live database keeps every student, pick and device through it.</summary>
 public sealed class MigrationTests : IDisposable
 {
     static readonly string[] NewTables =
     [
         "BlockedEmails", "ClassChanges", "OfficeHours", "TeachNotices", "TeacherNames", "TeacherPushSubscriptions",
-        "TeacherSections", "TeacherSeens", "TeacherSlots", "Teachers",
+        "TeacherSections", "TeacherSeens", "TeacherSlots", "Teachers", "FriendLinks", "FriendProfiles",
     ];
 
     readonly SqliteConnection conn = new("Data Source=:memory:");
@@ -57,6 +57,11 @@ public sealed class MigrationTests : IDisposable
         course.Sections.Add(new Section { Number = "1", Instructor = "Karim Hadad", Meetings = [new() { Day = 0, Start = new(8, 0), End = new(9, 30), Room = "B105" }] });
         db.Courses.Add(course);
         db.SaveChanges();
+        db.StudyGroups.Add(new StudyGroup
+        {
+            Name = "Existing car", Kind = "car", InviteCode = "existing", CreatedById = student.Id,
+            Members = [new GroupMember { StudentId = student.Id, DisplayName = "Driver", ShowClasses = true }]
+        });
         db.Picks.Add(new Pick { StudentId = student.Id, CourseId = course.Id, SectionId = course.Sections[0].Id });
         db.PushSubscriptions.Add(new PushSubscription { StudentId = student.Id, Endpoint = "https://push.example/device", P256dh = "p", Auth = "a", CreatedAt = DateTimeOffset.UtcNow });
         db.LoginCodes.Add(new LoginCode { UniversityId = "24-0161", CodeHash = "h", ClientHash = "c", CreatedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(10) });
@@ -69,7 +74,7 @@ public sealed class MigrationTests : IDisposable
         // Nothing that was there changed: not a column, not an index, not a rebuilt table.
         var after = Schema();
         foreach (var (name, sql) in before) Assert.Equal(sql, after[name]);
-        // What is new is the ten tables and their indexes.
+        // What is new is the new tables and their indexes.
         var added = after.Keys.Except(before.Keys).ToList();
         Assert.Equal(NewTables.Select(t => "table " + t).Order(), added.Where(k => k.StartsWith("table ")).Order());
         Assert.All(added.Where(k => !k.StartsWith("table ")), k => Assert.Contains(NewTables, t => after[k].Contains($"ON \"{t}\"")));
@@ -82,20 +87,27 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal("Karim Hadad", db.Sections.Single().Instructor);
         Assert.Single(db.Meetings);
         Assert.Single(db.LoginCodes);
+        var group = db.StudyGroups.Include(g => g.Members).Single();
+        Assert.Equal("existing", group.InviteCode);
+        Assert.Equal("Driver", group.Members.Single().DisplayName);
+        Assert.True(group.Members.Single().ShowClasses);
+        Assert.Empty(db.FriendProfiles);
+        Assert.Empty(db.FriendLinks);
         Assert.Empty(db.Teachers);
         Assert.Empty(db.ClassChanges);
     }
 
     [Fact]
-    public void The_teachers_migration_is_the_newest_and_only_creates_tables_and_indexes()
+    public void Teachers_and_student_friends_only_create_tables_and_indexes()
     {
         var all = db.GetService<IMigrationsAssembly>();
         var ids = all.Migrations.Keys.Order().ToList();
-        Assert.EndsWith("_Teachers", ids[^1]);
-        Assert.EndsWith("_S1AuthBinding", ids[^2]);
+        Assert.EndsWith("_StudentFriends", ids[^1]);
+        Assert.EndsWith("_Teachers", ids[^2]);
+        Assert.EndsWith("_S1AuthBinding", ids[^3]);
         Assert.Single(ids, id => id.EndsWith("_Teachers"));
 
-        var up = all.CreateMigration(all.Migrations[ids[^1]], db.Database.ProviderName!).UpOperations;
+        var up = ids.TakeLast(2).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
         Assert.All(up, o => Assert.True(o is CreateTableOperation or CreateIndexOperation, $"{o.GetType().Name} is not additive."));
         Assert.Equal(NewTables.Order(), up.OfType<CreateTableOperation>().Select(o => o.Name).Order());
         Assert.All(up.OfType<CreateIndexOperation>(), o => Assert.Contains(o.Table, NewTables));

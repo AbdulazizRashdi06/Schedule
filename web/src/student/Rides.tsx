@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, errorText } from '../lib/api'
-import { DAY_SHORT } from '../lib/time'
+import { DAY_SHORT, fmtRange, fmtTime } from '../lib/time'
 import { TimeText } from './timetable'
 import { addDays, fmtDate, fmtDuration } from '../lib/slots'
 import type { Group, GroupRides } from '../lib/groups'
@@ -60,10 +60,10 @@ export default function Rides({ group, start, startIso, onSaved }: { group: Grou
                 <ul className="flex flex-col gap-1 text-[14px] font-semibold">
                   {d.ride.riders.map((r) => (
                     <li key={r.name} className="flex justify-between gap-3">
-                      <span className="font-extrabold">{r.name}</span>
+                      <span className="font-extrabold wrap-anywhere">{r.name}</span>
                       {/* Times only for you and for members who show their classes; the rest just ride. */}
                       <span className="text-right text-muted">
-                        {r.firstClass && r.lastClass ? `${r.firstClass}–${r.lastClass}` : 'Riding'}
+                        {r.firstClass && r.lastClass ? fmtRange(r.firstClass, r.lastClass) : 'Riding'}
                         {r.morningWait != null && r.morningWait > group.arriveEarlyMinutes && ` · waits ${fmtDuration(r.morningWait - group.arriveEarlyMinutes)} before`}
                         {r.afternoonWait != null && r.afternoonWait > 0 && ` · ${fmtDuration(r.afternoonWait)} after`}
                       </span>
@@ -72,12 +72,12 @@ export default function Rides({ group, start, startIso, onSaved }: { group: Grou
                 </ul>
                 {d.ride.secondRide && (
                   <p className="rounded-[14px] bg-ice px-3.5 py-2.5 text-[14px] font-semibold">
-                    Long wait: {d.ride.secondRide.riders.join(' and ')} could get a second ride home at {d.ride.secondRide.leaveUni}.
+                    Long wait: {d.ride.secondRide.riders.join(' and ')} could get a second ride home at {fmtTime(d.ride.secondRide.leaveUni)}.
                   </p>
                 )}
               </>
             )}
-            {d.ride && d.notComing.length > 0 && <p className="text-[13px] font-semibold text-muted">Not coming: {d.notComing.join(', ')}</p>}
+            {d.ride && d.notComing.length > 0 && <p className="text-[13px] font-semibold text-muted">No classes scheduled for {d.notComing.join(', ')}</p>}
           </section>
         ))
       )}

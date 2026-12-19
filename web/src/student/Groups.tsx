@@ -3,11 +3,11 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api, errorText } from '../lib/api'
 import { KIND_NAME, type Group, type GroupKind, type GroupSummary } from '../lib/groups'
 import { Button, ErrorText, Sk, TextField, cx } from '../components/ui'
-import { Icon, RoundButton, useBack } from './timetable'
+import ConnectionsHeader from './ConnectionsHeader'
+import { Icon } from './timetable'
 
 /** Your groups, and making a new one: friends to find free time, or a car to plan rides. */
 export default function Groups() {
-  const back = useBack('/')
   const navigate = useNavigate()
   const [groups, setGroups] = useState<GroupSummary[] | null>(null)
   const [error, setError] = useState('')
@@ -36,13 +36,8 @@ export default function Groups() {
   return (
     <div className="min-h-dvh bg-cream text-navy">
       <div className="mx-auto flex max-w-[480px] flex-col gap-6 px-6 pt-[max(1.75rem,env(safe-area-inset-top))] pb-10">
-        <RoundButton label="Back" onClick={back} className="border-[2.5px] border-navy">
-          <Icon name="back" />
-        </RoundButton>
-        <div className="flex flex-col gap-2">
-          <h1 className="display text-[56px] leading-[0.86] tracking-[-0.05em]">Groups.</h1>
-          <p className="text-[16px] font-semibold text-muted">See when your friends are all free, or plan rides with the people you drive to uni with.</p>
-        </div>
+        <ConnectionsHeader />
+        <p className="text-[15px] leading-snug font-semibold text-muted">Plan breaks and rides together. Joining a group won’t add anyone to Friends.</p>
 
         {!groups ? (
           <div aria-busy="true" className="flex flex-col gap-2.5">
@@ -56,7 +51,13 @@ export default function Groups() {
             {groups.map((g) => (
               <li key={g.id}>
                 <Link to={`/groups/${g.id}`} className="press flex items-center justify-between gap-3 rounded-[20px] bg-paper px-5 py-4 shadow-[0_1px_0_rgb(11_25_87/0.06),0_8px_20px_-14px_rgb(11_25_87/0.35)]">
-                  <span className="flex min-w-0 flex-col">
+                  <span className="grid size-11 shrink-0 place-items-center rounded-[15px] bg-ice">
+                    {g.kind === 'car' ?
+                      <svg aria-hidden="true" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m4 10 2-5h12l2 5m-16 0h16l2 3v5H2v-5zm1 8v2m14-2v2M6 14h1m10 0h1" />
+                      </svg> : <Icon name="clock" />}
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-[19px] font-extrabold">{g.name}</span>
                     <span className="label text-[11px] text-muted">
                       {KIND_NAME[g.kind]} · {g.members} {g.members === 1 ? 'person' : 'people'}
@@ -96,7 +97,7 @@ export default function Groups() {
             <TextField label="Your name in the group" value={me} maxLength={30} placeholder="What your friends call you" onChange={(e) => setMe(e.target.value)} />
             <p className="text-[13px] font-semibold text-muted">The group sees this name, never your student ID.</p>
             <ErrorText>{error}</ErrorText>
-            <div className="flex gap-2.5">
+            <div className="grid grid-cols-[1fr_1.35fr] gap-2.5 [&>button]:px-2">
               <Button variant="secondary" onClick={() => setMaking(false)}>
                 Cancel
               </Button>

@@ -214,6 +214,8 @@ public static partial class OwnerEndpoints
         {
             if (body.Confirm != "DELETE ALL DATA") return Errors.BadRequest("Confirm with DELETE ALL DATA.");
             await using var tx = await db.Database.BeginTransactionAsync(ct);
+            await db.FriendLinks.ExecuteDeleteAsync(ct);
+            await db.FriendProfiles.ExecuteDeleteAsync(ct);
             await db.UsageDays.ExecuteDeleteAsync(ct);
             await db.UsageHours.ExecuteDeleteAsync(ct);
             // Sign-in codes name the IDs that asked for them (codes still in flight stop working).

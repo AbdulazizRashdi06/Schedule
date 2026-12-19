@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ApiError, api, errorText } from '../lib/api'
 import { useSession } from '../lib/session'
 import { deviceSubscription } from '../lib/push'
@@ -40,17 +40,21 @@ export const waitSeconds = (e: unknown) => {
 export default function Login() {
   const { session, refresh } = useSession()
   const navigate = useNavigate()
+  const invite = useLocation().state?.invite
+  const friendInvite = typeof invite === 'string' && invite.startsWith('#') ? '/connections' + invite : null
+  const destination = () => friendInvite ?? afterSignIn()
   const [id, setId] = useState('')
   const [sent, setSent] = useState<CodeSent | null>(null)
   // Set while "You're in" plays, so the signed-in redirect doesn't cut it short.
   const [entering, setEntering] = useState(false)
 
-  if (!entering && session?.kind === 'student') return <Navigate to="/" replace />
+  if (!entering && session?.kind === 'student') return <Navigate to={friendInvite ?? '/'} replace />
   if (session?.kind === 'admin') return <Navigate to="/admin" replace />
   if (session?.kind === 'teacher') return <Navigate to="/teach" replace />
 
   return sent ? (
     <CodeStep
+      welcome={!friendInvite}
       id={id}
       sent={sent}
       onBack={() => setSent(null)}
@@ -59,12 +63,12 @@ export default function Login() {
         setEntering(true)
         if (!isNew) {
           await refresh()
-          navigate(afterSignIn(), { replace: true })
+          navigate(destination(), { replace: true })
         }
       }}
       onContinue={async () => {
         await refresh()
-        navigate(afterSignIn(), { replace: true })
+        navigate(destination(), { replace: true })
       }}
     />
   ) : (

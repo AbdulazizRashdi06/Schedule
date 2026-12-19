@@ -168,6 +168,7 @@ api.MapTeacherAdmin();
 api.MapSync();
 api.MapConnections();
 api.MapGroups();
+api.MapFriends();
 api.MapPublicTimetable();
 api.MapUsageAnalytics();
 api.MapCalendar();
