@@ -40,6 +40,8 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<FriendProfile> FriendProfiles => Set<FriendProfile>();
     public DbSet<FriendLink> FriendLinks => Set<FriendLink>();
     public DbSet<CampusStatus> CampusStatuses => Set<CampusStatus>();
+    public DbSet<ReusableInvite> ReusableInvites => Set<ReusableInvite>();
+    public DbSet<FriendInviteUse> FriendInviteUses => Set<FriendInviteUse>();
     public DbSet<StudyGroup> StudyGroups => Set<StudyGroup>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
@@ -209,6 +211,18 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
             e.HasIndex(x => new { x.SenderId, x.RecipientId }).IsUnique();
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.RecipientId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<ReusableInvite>(e =>
+        {
+            e.HasKey(x => x.StudentId);
+            e.Property(x => x.StudentId).ValueGeneratedNever();
+            e.HasOne(x => x.Profile).WithOne(p => p.ReusableInvite).HasForeignKey<ReusableInvite>(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);
+        });
+        m.Entity<FriendInviteUse>(e =>
+        {
+            e.HasKey(x => new { x.OwnerId, x.RequesterId });
+            e.HasOne<ReusableInvite>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Student>().WithMany().HasForeignKey(x => x.RequesterId).OnDelete(DeleteBehavior.Cascade);
         });
         m.Entity<CampusStatus>(e =>
         {

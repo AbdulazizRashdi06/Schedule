@@ -209,6 +209,8 @@ public sealed class UsageRetention(IServiceScopeFactory scopes, UsageBuffer buff
                     await UniSchedule.Api.Auth.LoginCodes.Purge(db, now, stoppingToken);
                     // Expired statuses are already hidden on read. Remove their rows as part of hourly cleanup.
                     await db.CampusStatuses.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(stoppingToken);
+                    await db.ReusableInvites.Where(i => i.Profile.InviteExpiresAt == null || i.Profile.InviteExpiresAt <= now)
+                        .ExecuteDeleteAsync(stoppingToken);
                     lastPrune = now;
                 }
             }

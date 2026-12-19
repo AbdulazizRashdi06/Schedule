@@ -7,13 +7,14 @@ using UniSchedule.Api.Data;
 
 namespace UniSchedule.Tests;
 
-/// <summary>The teacher, friend and Campus Mode migrations only add tables. Existing student data stays in place.</summary>
+/// <summary>The teacher and Connections migrations only add tables. Existing student data stays in place.</summary>
 public sealed class MigrationTests : IDisposable
 {
     static readonly string[] NewTables =
     [
         "BlockedEmails", "ClassChanges", "OfficeHours", "TeachNotices", "TeacherNames", "TeacherPushSubscriptions",
         "TeacherSections", "TeacherSeens", "TeacherSlots", "Teachers", "FriendLinks", "FriendProfiles", "CampusStatuses",
+        "ReusableInvites", "FriendInviteUses",
     ];
 
     readonly SqliteConnection conn = new("Data Source=:memory:");
@@ -94,22 +95,25 @@ public sealed class MigrationTests : IDisposable
         Assert.Empty(db.FriendProfiles);
         Assert.Empty(db.FriendLinks);
         Assert.Empty(db.CampusStatuses);
+        Assert.Empty(db.ReusableInvites);
+        Assert.Empty(db.FriendInviteUses);
         Assert.Empty(db.Teachers);
         Assert.Empty(db.ClassChanges);
     }
 
     [Fact]
-    public void Teachers_friends_and_campus_mode_only_create_tables_and_indexes()
+    public void Teachers_and_connections_only_create_tables_and_indexes()
     {
         var all = db.GetService<IMigrationsAssembly>();
         var ids = all.Migrations.Keys.Order().ToList();
-        Assert.EndsWith("_CampusMode", ids[^1]);
-        Assert.EndsWith("_StudentFriends", ids[^2]);
-        Assert.EndsWith("_Teachers", ids[^3]);
-        Assert.EndsWith("_S1AuthBinding", ids[^4]);
+        Assert.EndsWith("_ReusableFriendInvites", ids[^1]);
+        Assert.EndsWith("_CampusMode", ids[^2]);
+        Assert.EndsWith("_StudentFriends", ids[^3]);
+        Assert.EndsWith("_Teachers", ids[^4]);
+        Assert.EndsWith("_S1AuthBinding", ids[^5]);
         Assert.Single(ids, id => id.EndsWith("_Teachers"));
 
-        var up = ids.TakeLast(3).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
+        var up = ids.TakeLast(4).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
         Assert.All(up, o => Assert.True(o is CreateTableOperation or CreateIndexOperation, $"{o.GetType().Name} is not additive."));
         Assert.Equal(NewTables.Order(), up.OfType<CreateTableOperation>().Select(o => o.Name).Order());
         Assert.All(up.OfType<CreateIndexOperation>(), o => Assert.Contains(o.Table, NewTables));
@@ -127,7 +131,7 @@ public sealed class MigrationTests : IDisposable
         db.AddRange(a, b);
         db.SaveChanges();
         db.AddRange(new FriendProfile { StudentId = a.Id, Alias = "Sun", PausedUntil = DateTimeOffset.MaxValue },
-            new FriendProfile { StudentId = b.Id, Alias = "Sky" },
+            new FriendProfile { StudentId = b.Id, Alias = "Sky", InviteHash = "old", InviteExpiresAt = DateTimeOffset.UtcNow.AddHours(1) },
             new FriendLink { SenderId = a.Id, RecipientId = b.Id, State = "accepted", SenderNickname = "Blue" });
         db.SaveChanges();
         db.ChangeTracker.Clear();
@@ -140,6 +144,9 @@ public sealed class MigrationTests : IDisposable
         Assert.True(db.FriendProfiles.Single(p => p.StudentId == a.Id).PausedUntil > DateTimeOffset.UtcNow);
         Assert.Equal("Blue", db.FriendLinks.Single(l => l.State == "accepted").SenderNickname);
         Assert.Empty(db.CampusStatuses);
+        var kept = db.FriendProfiles.Include(p => p.ReusableInvite).Single(p => p.StudentId == b.Id);
+        Assert.Equal("old", kept.InviteHash);
+        Assert.Null(kept.ReusableInvite);
     }
 
     [Fact]

@@ -33,33 +33,45 @@ export function FriendsArt() {
   )
 }
 
-function randomAlias() {
-  const pick = (words: string[]) => words[Math.floor(Math.random() * words.length)]
-  return pick(['Sun', 'Moon', 'Sea', 'Sand', 'Sky', 'Star']) + pick(['leaf', 'beam', 'wave', 'bird', 'mist', 'rose'])
-}
+const suggestions = ['Sun', 'Moon', 'Sea', 'Sand', 'Sky', 'Star']
+  .flatMap(start => ['leaf', 'beam', 'wave', 'bird', 'mist', 'rose'].map(end => start + end))
 
-export function AliasForm({ save }: { save: (alias: string) => void }) {
-  const [alias, setAlias] = useState('')
-  const valid = /^[A-Za-z]{3,8}$/.test(alias)
+export function AliasForm({ save, current = '', onClose, busy = false }: {
+  save: (alias: string) => void; current?: string; onClose?: () => void; busy?: boolean
+}) {
+  const [alias, setAlias] = useState(current)
+  const valid = /^[A-Za-z]{3,8}$/.test(alias) && alias !== current
   const invalid = /[^A-Za-z]/.test(alias)
+  function generate() {
+    const choices = suggestions.filter(s => s !== alias && s !== current)
+    setAlias(choices[Math.floor(Math.random() * choices.length)])
+  }
   return (
-    <form className="flex flex-col gap-4 rounded-[26px] bg-paper p-5" onSubmit={e => { e.preventDefault(); if (valid) save(alias) }}>
-      <FriendsArt />
-      <div className="text-center">
-        <h2 className="display text-[32px] leading-none tracking-[-0.04em]">Choose your alias</h2>
-        <p className={cx(note, 'mt-2')}>Use a nickname instead of your real name. Friends see your alias, shared breaks and any status you choose to share.</p>
-      </div>
+    <form className={cx('flex flex-col gap-4', !current && 'rounded-[26px] bg-paper p-5')} onSubmit={e => { e.preventDefault(); if (valid && !busy) save(alias) }}>
+      {current ? <>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="display text-[28px] leading-tight tracking-[-0.035em]">Change alias</h2>
+          <button type="button" aria-label="Close" className="press grid size-11 shrink-0 place-items-center rounded-full bg-paper tint" onClick={onClose}><Icon name="x" /></button>
+        </div>
+        <p className={note}>Use a nickname instead of your real name. Your new alias will appear on friend lists, requests and active invitations.</p>
+      </> : <>
+        <FriendsArt />
+        <div className="text-center">
+          <h2 className="display text-[32px] leading-none tracking-[-0.04em]">Choose your alias</h2>
+          <p className={cx(note, 'mt-2')}>Use a nickname instead of your real name. Friends see your alias, shared breaks and any status you choose to share.</p>
+        </div>
+      </>}
       <div>
-        <TextField label="3–8 English letters" maxLength={8} autoComplete="off" spellCheck={false} value={alias}
+        <TextField label="3–8 English letters" maxLength={8} autoComplete="off" spellCheck={false} value={alias} disabled={busy}
           onChange={e => setAlias(e.target.value)} invalid={invalid} placeholder="Sunbeam"
           trailing={<span className="label text-xs text-muted">{alias.length}/8</span>} />
         {invalid && <p role="alert" className="mt-1 text-sm font-bold text-alert">Use letters A–Z only.</p>}
-        <button type="button" className="press mx-auto mt-1 flex min-h-11 items-center justify-center gap-2 text-[15px] font-bold" onClick={() => setAlias(randomAlias())}>
+        <button type="button" disabled={busy} className="press mx-auto mt-1 flex min-h-11 items-center justify-center gap-2 text-[15px] font-bold" onClick={generate}>
           <Icon name="redo" className="size-4" /> Generate an alias
         </button>
       </div>
-      <Button disabled={!valid}>Save alias <Icon name="arrow" /></Button>
-      <p className="text-center text-sm font-semibold text-muted">Aliases can repeat. Groups work without one.</p>
+      <Button busy={busy} disabled={!valid}>Save alias <Icon name={current ? 'check' : 'arrow'} /></Button>
+      <p className="text-center text-sm font-semibold text-muted">{current ? 'Your friends, private nicknames and groups stay the same.' : 'Aliases can repeat. Groups work without one.'}</p>
     </form>
   )
 }

@@ -16,6 +16,7 @@ type Overview = {
   campus: CampusStatus | null
   pause: Pause
   inviteExpires: number | null
+  inviteReusable: boolean
   friends: Friend[]
   incoming: Person[]
   outgoing: Person[]
@@ -33,7 +34,7 @@ export default function Friends() {
   const navigate = useNavigate()
   const token = useLocation().hash.slice(1)
   const [data, setData] = useState<Overview & { requestedAt: number }>()
-  const [sheet, setSheet] = useState<'invite' | 'pause' | 'campus' | number>()
+  const [sheet, setSheet] = useState<'invite' | 'pause' | 'campus' | 'alias' | number>()
   const [invite, setInvite] = useState<Invite | null>(null)
   const [decision, setDecision] = useState<Decision>()
   const [busy, setBusy] = useState(false)
@@ -51,7 +52,7 @@ export default function Friends() {
       result.friends.sort((a, b) => (a.sharedBreak?.start ?? '99').localeCompare(b.sharedBreak?.start ?? '99'))
       setData({ ...result, requestedAt })
       if (result.pause !== 'off') setSheet(current => current === 'campus' ? undefined : current)
-      setInvite(prev => prev?.expires === result.inviteExpires ? prev : null)
+      setInvite(prev => prev?.expires === result.inviteExpires && prev.reusable === result.inviteReusable ? prev : null)
       setError('')
     } catch (e) {
       if (request !== version.current) return
@@ -61,16 +62,18 @@ export default function Friends() {
     }
   }, [])
 
-  // Drop expired statuses even between polls. Count down from the server's clock so a
+  // Drop expired statuses and invitations even between polls. Count down from the server's clock so a
   // device set to a different time can't extend visibility. Only the next expiry needs a timer.
   useEffect(() => {
     if (!data) return
-    const next = Math.min(data.campus?.expires ?? Infinity, ...data.friends.map(p => p.campus?.expires ?? Infinity))
+    const next = Math.min(data.inviteExpires ?? Infinity, data.campus?.expires ?? Infinity, ...data.friends.map(p => p.campus?.expires ?? Infinity))
     if (!Number.isFinite(next)) return
     const delay = next - data.serverNow - (Date.now() - data.requestedAt)
     const timer = window.setTimeout(() => {
       setData(current => current !== data ? current : {
         ...data,
+        inviteExpires: data.inviteExpires === next ? null : data.inviteExpires,
+        inviteReusable: data.inviteExpires !== next && data.inviteReusable,
         campus: data.campus?.expires === next ? null : data.campus,
         friends: data.friends.map(p => p.campus?.expires === next ? { ...p, campus: null } : p),
       })
@@ -79,7 +82,7 @@ export default function Friends() {
   }, [data])
 
   // Two friends scanning a code together should see the request while the code is still open.
-  const scanning = sheet === 'invite' && !!invite
+  const scanning = sheet === 'invite' && !!invite && !!data?.inviteExpires
   useEffect(() => {
     const refresh = () => { if (!document.hidden) void load() }
     refresh()
@@ -106,11 +109,18 @@ export default function Friends() {
     }
   }
 
-  function createInvite() {
+  function openInvite() {
+    if (!data?.inviteReusable || invite) return setSheet('invite')
     void run(async () => {
-      const next = await api.post<Invite>(root + '/invite')
+      try { setInvite(await api.get<Invite>(root + '/invite')) }
+      finally { setSheet('invite') }
+    })
+  }
+
+  function createInvite(reusable: boolean) {
+    void run(async () => {
+      const next = await api.post<Invite>(root + '/invite' + (reusable ? '?reusable=true' : ''))
       setInvite(next)
-      setSheet('invite')
     })
   }
 
@@ -142,11 +152,17 @@ export default function Friends() {
             {!data.alias ? <AliasForm save={alias => run(() => api.put(root + '/profile', { alias, pause: 'off' }))} /> : <>
               <section className="rounded-[24px] bg-navy px-5 pt-5 text-cream">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
-                  <div>
-                    <p className="label text-[11px] text-ice">Your alias</p>
-                    <h2 className="display mt-1 text-[clamp(23px,7.5vw,30px)] leading-none tracking-[-0.02em] wrap-anywhere">{data.alias}</h2>
-                  </div>
-                  <Button variant="sky" aria-label="Invite a friend" className="px-4! enabled:text-[color:var(--p-navy)]" onClick={() => data.inviteExpires ? setSheet('invite') : createInvite()}>
+                  <button type="button" title="Change alias" aria-haspopup="dialog"
+                    className="press min-h-12 max-w-full rounded-lg text-left" onClick={() => setSheet('alias')}>
+                    <span className="sr">Change alias. </span>
+                    <span className="label flex items-center gap-1.5 text-[11px] text-ice">Your alias
+                      <svg aria-hidden="true" viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="m15 5 4 4M4 16 17 3a2.8 2.8 0 0 1 4 4L8 20l-5 1 1-5Z" />
+                      </svg>
+                    </span>
+                    <span className="display mt-1 block text-[clamp(23px,7.5vw,30px)] leading-none tracking-[-0.02em] wrap-anywhere">{data.alias}</span>
+                  </button>
+                  <Button variant="sky" aria-label="Invite a friend" className="px-4! enabled:text-[color:var(--p-navy)]" onClick={openInvite}>
                     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
                       <path d="M2 2h6v6H2zm10 0h6v6h-6zM2 12h6v6H2zm9 0h3v3h4m-6 1v3m6-8v2m-3 5h4" />
                     </svg>
@@ -208,9 +224,14 @@ export default function Friends() {
                 </div>)}
               </details>}
 
-              <InviteSheet key={invite?.token ?? 'empty'} open={sheet === 'invite'} onClose={() => { close(); void load() }} alias={data.alias}
-                invite={invite} active={!!data.inviteExpires} requests={data.incoming.length} busy={busy} create={createInvite}
+              <InviteSheet open={sheet === 'invite'} onClose={() => { close(); void load() }} alias={data.alias}
+                invite={data.inviteExpires ? invite : null} active={!!data.inviteExpires} reusable={data.inviteReusable} now={data.serverNow}
+                requests={data.incoming.length} busy={busy} create={createInvite}
                 revoke={() => run(async () => { await api.del(root + '/invite'); close() }, 'Link disabled')} />
+              <Sheet open={sheet === 'alias'} onClose={close} label="Change alias">
+                <AliasForm key={data.alias} current={data.alias} onClose={close} busy={busy}
+                  save={alias => run(async () => { await api.put(root + '/alias', { alias, previousAlias: data.alias }); close() }, 'Alias updated')} />
+              </Sheet>
               <Sheet open={sheet === 'campus' && !paused} onClose={close} label="Campus Mode">
                 <CampusPicker status={data.campus} busy={busy} close={close}
                   save={(kind, minutes) => run(async () => { await api.put(root + '/campus', { kind, minutes }); close() }, 'Status shared')}
@@ -222,7 +243,7 @@ export default function Friends() {
                 {(Object.keys(choices) as Pause[]).map(value =>
                   <button key={value} disabled={busy} aria-pressed={data.pause === value}
                     className={cx('press flex min-h-14 items-center justify-between rounded-2xl px-4 text-left font-extrabold', data.pause === value ? 'bg-navy text-cream' : 'bg-paper')}
-                    onClick={() => run(async () => { await api.put(root + '/profile', { alias: data.alias, pause: value }); close() }, value === 'off' ? 'Invisible mode off' : 'Invisible mode on')}>
+                    onClick={() => run(async () => { await api.put(root + '/profile', { pause: value }); close() }, value === 'off' ? 'Invisible mode off' : 'Invisible mode on')}>
                     {choices[value]} {data.pause === value && <Icon name="check" />}
                   </button>)}
                 <Button variant="ghost" onClick={close}>Close</Button>
@@ -263,7 +284,8 @@ export default function Friends() {
             toast.show(decision.groups ? 'Blocked' : 'Friend removed')
             await load()
           }} />}
-        <Toast toast={toast} className="pointer-events-none inset-x-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-[60]! mx-auto max-w-[432px] rounded-[20px] bg-ice px-5 py-4 text-center font-extrabold shadow-lg" />
+        <Toast toast={toast} className={cx('pointer-events-none inset-x-5 z-[60]! mx-auto max-w-[432px] rounded-[20px] bg-ice px-5 py-4 text-center font-extrabold shadow-lg',
+          sheet === undefined ? 'bottom-[max(1.5rem,env(safe-area-inset-bottom))]' : 'top-[max(0.5rem,env(safe-area-inset-top))]')} />
       </div>
     </div>
   )

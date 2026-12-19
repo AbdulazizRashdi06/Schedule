@@ -7,7 +7,7 @@ using UniSchedule.Api.Data;
 
 namespace UniSchedule.Tests;
 
-public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
+public partial class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
 {
     const string Root = "/api/me/friends";
     static async Task<JsonElement> Read(HttpResponseMessage response) =>
