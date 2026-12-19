@@ -255,12 +255,23 @@ export function FitTitle({ children }: { children: string }) {
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    let size = 76
-    el.style.fontSize = `${size}px`
-    while (el.scrollWidth > el.clientWidth && size > 40) {
-      size -= 2
-      el.style.fontSize = `${size}px`
+    function fit(title: HTMLHeadingElement) {
+      let size = 76
+      title.style.fontSize = `${size}px`
+      while (title.scrollWidth > title.clientWidth && size > 32) {
+        size -= 2
+        title.style.fontSize = `${size}px`
+      }
     }
+    fit(el)
+    // An orientation change or a late-loading display font can change the space beside the controls.
+    let width = el.clientWidth
+    const observer = new ResizeObserver(() => {
+      if (width !== el.clientWidth) { width = el.clientWidth; fit(el) }
+    })
+    observer.observe(el)
+    void document.fonts.ready.then(() => { if (el.isConnected) fit(el) })
+    return () => observer.disconnect()
   }, [children])
   return (
     <h1 ref={ref} className="display overflow-hidden leading-[0.86] tracking-[-0.05em] whitespace-nowrap">

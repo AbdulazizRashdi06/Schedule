@@ -186,3 +186,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   .fill, .thumb { transition: none; }
   .press:active:not(:disabled) { transform: none; }
 }
+
+/* Button navigation switches the whole timetable in one frame, including the
+ * countdown and the empty-day card. Keep sheets and the rest of the app independent. */
+.snap-timetable, .snap-timetable * { scroll-behavior: auto; transition: none; animation: none; }
+.snap-timetable :is(.rise, .drop) { opacity: 1; }
+.snap-timetable .press:active:not(:disabled):not([aria-disabled="true"]) { transform: none; }

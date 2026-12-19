@@ -12,7 +12,7 @@ import Today, { DayHome, FitTitle } from './Today'
 import { LabNav } from './labNav'
 import { prefs } from '../lib/prefs'
 import SnapLabel from './SnapLabel'
-import { snapPaging } from './snapPaging'
+import SnapControls from './SnapControls'
 import { MenuSheet } from './StudentShell'
 import SlotSheet, { type SlotPreset } from './SlotSheet'
 import ShareSheet from './ShareSheet'
@@ -57,8 +57,7 @@ const noBar = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden'
 function useMouseDrag(ref: RefObject<HTMLElement | null>, axis: 'x' | 'y', ready: boolean) {
   useEffect(() => {
     const el = ref.current
-    if (!el) return
-    if (axis === 'x' && prefs.swipe === 'snap') return snapPaging(el, pageWidth)
+    if (!el || prefs.swipe === 'snap') return
     let down = false
     let mine = false
     let dragged = false
@@ -115,11 +114,6 @@ function useMouseDrag(ref: RefObject<HTMLElement | null>, axis: 'x' | 'y', ready
       // One page per drag, like a finger: past a third of the way, or flicked, it goes on; otherwise it settles back.
       const commit = goes !== 0 && (Math.abs(moved) > step() / 3 || Math.abs(v) > 0.35)
       const target = snapPoint(from, goes, commit)
-      if (prefs.swipe === 'snap') {
-        el.scrollTo({ top: target, behavior: 'instant' })
-        el.style.scrollSnapType = ''
-        return
-      }
       el.scrollTo(axis === 'x' ? { left: target, behavior: 'smooth' } : { top: target, behavior: 'smooth' })
       let done = false
       const restore = () => {
@@ -188,7 +182,7 @@ function Slide({ strip, active, children }: { strip: RefObject<HTMLDivElement | 
   return (
     // Off-screen pages are inert: out of the tab order and hidden from screen readers, not just aria-hidden.
     <div ref={ref} inert={!active} className="w-full shrink-0 snap-start snap-always">
-      <motion.div style={prefs.swipe === 'snap' ? undefined : { x, scale, opacity, transformOrigin: '50% 20%' }}>{children}</motion.div>
+      <motion.div style={{ x, scale, opacity, transformOrigin: '50% 20%' }}>{children}</motion.div>
     </div>
   )
 }
@@ -246,7 +240,7 @@ const EASE_OUT = [0.23, 1, 0.32, 1] as const
  * as if it had gone home ahead of you.
  */
 function BackPill({ show, label, dir, onBack, lift = 0 }: { show: boolean; label: string; dir: number; onBack: () => void; lift?: number }) {
-  const reduce = useReducedMotion() || prefs.swipe === 'snap'
+  const reduce = useReducedMotion()
   // The side today is on, kept while the pill leaves (by then you're back on today and there's no side).
   const side = useRef(1)
   if (dir) side.current = dir
@@ -298,7 +292,7 @@ function BackPill({ show, label, dir, onBack, lift = 0 }: { show: boolean; label
  * the cue fades into it.
  */
 function WeekCue({ page, days, label, onGo }: { page: RefObject<HTMLDivElement | null>; days: RefObject<HTMLElement | null>; label: string; onGo: () => void }) {
-  const reduce = useReducedMotion() || prefs.swipe === 'snap'
+  const reduce = useReducedMotion()
   const { scrollY } = useScroll({ container: page })
   // How far the week has come up, in px: a day longer than the screen scrolls past first.
   const pull = useTransform(scrollY, (v) => Math.max(0, v - Math.max(0, (days.current?.offsetHeight ?? 0) - (page.current?.clientHeight ?? 0))))
@@ -345,17 +339,17 @@ function onSettle(fn: () => void) {
   let t: ReturnType<typeof setTimeout> | undefined
   return () => {
     clearTimeout(t)
-    if (prefs.swipe === 'snap') fn()
-    else t = setTimeout(fn, 90)
+    t = setTimeout(fn, 90)
   }
 }
 
 /**
  * The home page: one page you move around in, instead of pages that replace each other. Across the top, the home screen for
  * each day side by side: Today, then Tomorrow, and so on. Scroll down and the same page carries on into the week.
- * Every move uses the phone's own scrolling, snapped to a day or the week.
+ * In Snap mode only the selected day or week is rendered. The buttons change the selection directly.
  */
 export default function Lab() {
+  const snap = prefs.swipe === 'snap'
   const viewer = useViewer()
   const teacher = viewer.mode === 'teacher'
   const { me, teach, tt, sessions: all, ghosts, weeks, offline, retry, markSeen } = useHome()
@@ -477,11 +471,11 @@ export default function Lab() {
 
   const showDay = useCallback((i: number, behavior: ScrollBehavior) => {
     const strip = daysStrip.current
-    if (strip) strip.scrollTo({ left: i * pageWidth(strip), behavior: prefs.swipe === 'snap' ? 'instant' : behavior })
+    if (strip) strip.scrollTo({ left: i * pageWidth(strip), behavior })
   }, [])
   const showWeek = useCallback((o: number, behavior: ScrollBehavior) => {
     const strip = weeksStrip.current
-    if (strip) strip.scrollTo({ left: WEEKS.indexOf(o) * pageWidth(strip), behavior: prefs.swipe === 'snap' ? 'instant' : behavior })
+    if (strip) strip.scrollTo({ left: WEEKS.indexOf(o) * pageWidth(strip), behavior })
   }, [WEEKS])
 
   // The date and week on screen, by value: the strips are lined up from these, and the settle handlers compare with
@@ -549,13 +543,14 @@ export default function Lab() {
     if (!asked && !preferred) return
     openedOnWeek.current = true
     const el = weekSection.current
-    if (el) page.current?.scrollTo({ top: el.offsetTop, behavior: 'instant' })
+    if (snap) setOnWeek(true)
+    else if (el) page.current?.scrollTo({ top: el.offsetTop, behavior: 'instant' })
     if (!asked) return
     // Then out of the address, so a reload or Back behaves like plain home.
     const p = new URLSearchParams(params)
     p.delete('show')
     setParams(p, { replace: true })
-  }, [ready, params, setParams])
+  }, [ready, params, setParams, snap])
 
   // Moving through days keeps the week below on the same week.
   const daysSettled = useMemo(
@@ -606,7 +601,7 @@ export default function Lab() {
    * beside today under a brief blur, then glides that last page, so it arrives with a real slide instead of flicking
    * past pages that aren't drawn.
    */
-  const reduceMotion = useReducedMotion() || prefs.swipe === 'snap'
+  const reduceMotion = useReducedMotion()
   const goBack = useCallback(
     (which: 'day' | 'week') => {
       const strip = which === 'day' ? daysStrip.current : weeksStrip.current
@@ -635,7 +630,7 @@ export default function Lab() {
 
   const toWeek = useCallback(() => {
     const el = weekSection.current
-    if (el) page.current?.scrollTo({ top: el.offsetTop, behavior: prefs.swipe === 'snap' ? 'instant' : 'smooth' })
+    if (el) page.current?.scrollTo({ top: el.offsetTop, behavior: 'smooth' })
   }, [])
 
   /** Up to a day: its page is lined up while out of sight, then the page scrolls up to it. */
@@ -644,9 +639,10 @@ export default function Lab() {
       const i = dates.findIndex((d) => isoDate(d) === isoDate(date))
       if (i < 0) return
       land(i, behavior)
-      page.current?.scrollTo({ top: 0, behavior: prefs.swipe === 'snap' ? 'instant' : 'smooth' })
+      if (snap) setOnWeek(false)
+      else page.current?.scrollTo({ top: 0, behavior: 'smooth' })
     },
-    [dates, land],
+    [dates, land, snap],
   )
 
   /** "+ Add a slot" on a day: starts at that day's first free slot. */
@@ -788,21 +784,68 @@ export default function Lab() {
       )
   }
 
-  const snap = prefs.swipe === 'snap'
-  const stripClasses = cx('flex snap-x snap-mandatory overflow-y-hidden overscroll-x-contain', noBar,
-    snap ? 'touch-pan-y touch-pinch-zoom overflow-x-hidden select-none' : 'overflow-x-auto')
+  // Keep the navigation buttons mounted and in the same position. No horizontal
+  // strip, scroll snapping, or gesture listeners participate in button navigation.
+  useLayoutEffect(() => {
+    if (snap && page.current) page.current.scrollTop = 0
+  }, [snap, onWeek, dayIndex, week])
+
+  const step = (direction: number) => {
+    if (onWeek) {
+      const target = WEEKS[WEEKS.indexOf(week) + direction]
+      if (target === undefined) return
+      shownWeek.current = target
+      setWeek(target)
+    } else land(dayIndex + direction, 'instant')
+    tick('select')
+  }
+
+  const switchView = () => {
+    if (!onWeek) return setOnWeek(true)
+    // Return to the selected day, or its weekday in the week now being viewed.
+    const inView = dates.filter(d => weekOf(d) === week)
+    const day = inView.find(d => d.getDay() === dates[dayIndex]?.getDay()) ?? inView[0]
+    if (day) toDay(day)
+    else setOnWeek(false)
+  }
+
+  const dayPage = (d: Date, i: number) => i === todayIndex
+    ? <Today active={i === dayIndex && !onWeek && !shown} />
+    : <DayHome date={d} offset={Math.round((d.getTime() - midnight.getTime()) / DAY_MS)}
+        sessions={all} ghosts={ghosts} dayOff={daysOff[isoDate(d)]} />
+  const weekPage = (o: number) => (
+    <WeekPage
+      offset={o}
+      now={now}
+      all={all}
+      ghosts={ghosts}
+      title={weekTitle(o, weekStart(now, o), sem)}
+      selected={dates[dayIndex]}
+      onDay={toDay}
+      onOpen={(s, d) => navigate(s.office ? '/teach/office' : sessionLink(s, d))}
+      onAdd={startAdding}
+      addLabel={teacher && !ownSlots ? 'Add an extra class' : 'Add a slot'}
+      onEdit={setEditing}
+      onShare={() => setSharing(true)}
+      arriving={arriving}
+      daysOff={daysOff}
+    />
+  )
+  const stripClasses = cx('flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain', noBar)
+  const selectedDay = dates[dayIndex] ?? dates[todayIndex]
+  const snapWeekDays = () => throughLast(weekDays([...shareSessions, ...inWeek(ghosts, shareStart)]))
   return (
     <LabNav.Provider value={nav}>
       <div
         ref={page}
-        onScroll={pageScrolled}
-        // Room at the foot of each day for the cue down to the week.
-        style={{ '--week-cue': 'calc(3.5rem + env(safe-area-inset-bottom))' } as CSSProperties}
-        className={cx('h-dvh snap-y snap-mandatory overflow-y-auto overscroll-y-contain bg-cream text-navy', noBar)}
+        onScroll={snap ? undefined : pageScrolled}
+        style={{ '--week-cue': `calc(${snap ? 5 : 3.5}rem + env(safe-area-inset-bottom))` } as CSSProperties}
+        className={cx('overflow-y-auto overscroll-y-contain bg-cream text-navy', noBar,
+          snap ? 'snap-timetable h-[calc(100dvh-var(--week-cue))] overflow-x-hidden' : 'h-dvh snap-y snap-mandatory')}
       >
-        <section ref={daysSection} className="snap-start" aria-label="Days">
+        <section ref={daysSection} hidden={snap && onWeek} className="snap-start" aria-label="Days">
           <motion.div className="relative" style={snap ? undefined : { y: dayY, scale: dayScale, transformOrigin: '50% 0%' }}>
-            {ready && dates.length > 1 && (
+            {!snap && ready && dates.length > 1 && (
               <div className="pointer-events-none absolute inset-x-0 top-[max(0px,calc(env(safe-area-inset-top)-0.5rem))] z-10 flex justify-center">
                 <Bars
                   strip={daysStrip}
@@ -813,14 +856,16 @@ export default function Lab() {
                 />
               </div>
             )}
-            {ready ? (
+            {snap && ready ? (
+              !onWeek && dayPage(selectedDay, dayIndex)
+            ) : ready ? (
               <div ref={daysStrip} onScroll={daysSettled} className={stripClasses}>
                 {dates.map((d, i) =>
                   Math.abs(i - dayIndex) > REACH ? (
                     <Far key={isoDate(d)} />
                   ) : (
                     <Slide key={isoDate(d)} strip={daysStrip} active={i === dayIndex}>
-                      {i === todayIndex ? <Today active={i === dayIndex && !onWeek && !shown} /> : <DayHome date={d} offset={Math.round((d.getTime() - midnight.getTime()) / DAY_MS)} sessions={all} ghosts={ghosts} dayOff={daysOff[isoDate(d)]} />}
+                      {dayPage(d, i)}
                     </Slide>
                   ),
                 )}
@@ -829,55 +874,47 @@ export default function Lab() {
               <Today />
             )}
           </motion.div>
-          {ready && <WeekCue page={page} days={daysSection} label={weekTitle(week, weekStart(now, week), sem)} onGo={toWeek} />}
+          {!snap && ready && <WeekCue page={page} days={daysSection} label={weekTitle(week, weekStart(now, week), sem)} onGo={toWeek} />}
         </section>
 
-        <section ref={weekSection} className="relative z-10 min-h-dvh snap-start bg-cream" aria-label="Week">
+        <section ref={weekSection} hidden={snap && !onWeek} className={cx('relative z-10 bg-cream', !snap && 'min-h-dvh snap-start')} aria-label="Week">
           {/*
             No seam: a tall cream mist above the week swallows the day as the week rises. The day keeps its own colours
             underneath (fading it would turn the navy card and its lines grey).
           */}
-          <motion.span
+          {!snap && <motion.span
             aria-hidden="true"
-            style={{ opacity: snap ? 0 : mist }}
+            style={{ opacity: mist }}
             className="pointer-events-none absolute inset-x-0 bottom-full h-[45dvh] bg-linear-to-b from-cream/0 via-cream/70 to-cream"
-          />
-          {ready && (
+          />}
+          {!snap && ready && (
             <div className="pointer-events-none absolute inset-x-0 top-[max(0px,calc(env(safe-area-inset-top)-0.5rem))] z-10 flex justify-center">
               <Bars strip={weeksStrip} labels={WEEKS.map((o) => weekTitle(o, weekStart(now, o), sem))} mark={WEEKS.indexOf(homeWeek)} onPick={(i) => showWeek(WEEKS[i], 'smooth')} label="Weeks" />
             </div>
           )}
-          {ready && (
+          {snap && ready && onWeek && weekPage(week)}
+          {!snap && ready && (
             <div ref={weeksStrip} onScroll={weeksSettled} className={stripClasses}>
               {WEEKS.map((o, j) =>
                 Math.abs(j - WEEKS.indexOf(week)) > REACH ? (
                   <Far key={o} />
                 ) : (
-                <Slide key={o} strip={weeksStrip} active={o === week}>
-                  <WeekPage
-                    offset={o}
-                    now={now}
-                    all={all}
-                    ghosts={ghosts}
-                    title={weekTitle(o, weekStart(now, o), sem)}
-                    selected={dates[dayIndex]}
-                    onDay={toDay}
-                    onOpen={(s, d) => navigate(s.office ? '/teach/office' : sessionLink(s, d))}
-                    onAdd={startAdding}
-                    addLabel={teacher && !ownSlots ? 'Add an extra class' : 'Add a slot'}
-                    onEdit={setEditing}
-                    onShare={() => setSharing(true)}
-                    arriving={arriving}
-                    daysOff={daysOff}
-                  />
-                </Slide>
+                  <Slide key={o} strip={weeksStrip} active={o === week}>
+                    {weekPage(o)}
+                  </Slide>
                 ),
               )}
             </div>
           )}
         </section>
       </div>
-      {ready && (
+      {ready && snap && !shown && (
+        <SnapControls week={onWeek} index={onWeek ? WEEKS.indexOf(week) : dayIndex}
+          length={onWeek ? WEEKS.length : dates.length}
+          current={onWeek ? `${weekTitle(week, shareStart, sem)}, ${fmtWeekRange(shareStart, snapWeekDays())}` : selectedDay.toLocaleDateString('en-GB', { dateStyle: 'full' })}
+          move={step} today={() => { toDay(dates[todayIndex]); if (page.current) page.current.scrollTop = 0 }} switchView={switchView} />
+      )}
+      {ready && !snap && (
         <BackPill
           show={!shown && (onWeek ? week !== homeWeek : dayIndex !== todayIndex)}
           label={onWeek ? (homeWeek === 1 ? 'Back to next week' : 'Back to this week') : 'Back to today'}
@@ -892,10 +929,10 @@ export default function Lab() {
         {shown && (
           <motion.div
             key="session"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', visualDuration: 0.35, bounce: 0 }}
+            initial={snap ? false : { x: '100%' }}
+            animate={snap ? undefined : { x: 0 }}
+            exit={snap ? undefined : { x: '100%' }}
+            transition={snap ? { duration: 0 } : { type: 'spring', visualDuration: 0.35, bounce: 0 }}
             className="page-sky fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-sky shadow-[-24px_0_48px_-24px_rgb(11_25_87/0.5)]"
           >
             <SessionPage s={shown.s} date={shown.date} now={now} all={all} ghosts={ghosts} tt={tt} me={me?.universityId ?? ''} link={sessionLink} onBack={closeSession} onChanged={() => void retry()} afterChange={afterChange} weeks={weeks} viewer={viewer} teach={teach} offline={offline} />
@@ -1052,8 +1089,8 @@ function WeekPage({
   const types = (['lecture', 'lab', 'tutorial', 'mine', 'office'] as ClassType[]).filter((t) => (t !== 'mine' && t !== 'office') || sessions.some((s) => s.type === t))
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))]">
-      <motion.header style={prefs.swipe === 'snap' ? undefined : { y: headY, opacity: headOpacity }} className="flex items-start justify-between gap-4 px-2 pt-2">
+    <div className={cx('mx-auto flex max-w-[480px] flex-col px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))]', prefs.swipe === 'snap' ? 'min-h-full' : 'min-h-dvh')}>
+      <motion.header style={prefs.swipe === 'snap' ? undefined : { y: headY, opacity: headOpacity }} className={cx('flex items-start justify-between px-2 pt-2', prefs.swipe === 'snap' ? 'gap-9' : 'gap-4')}>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <p className="label text-[12px] tracking-[0.14em]">
             {title} · {fmtWeekRange(start, throughLast(days))}

@@ -114,8 +114,8 @@ export default function Settings() {
           }}
         />
         <Choice
-          label="Timetable swipes"
-          note={swipe === 'snap' ? 'Jump one day or week per swipe, without the slide.' : 'The timetable follows your finger as you swipe.'}
+          label="Timetable navigation"
+          note={swipe === 'snap' ? 'Tap the buttons to switch days or weeks instantly. Swiping is off.' : 'Swipe between days and weeks, or choose snap mode for buttons.'}
           value={swipe}
           options={SWIPES}
           onChange={(v) => {
