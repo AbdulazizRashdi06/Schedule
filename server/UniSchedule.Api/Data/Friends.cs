@@ -8,6 +8,15 @@ public class FriendProfile
     public DateTimeOffset? PausedUntil { get; set; }
     public string? InviteHash { get; set; }
     public DateTimeOffset? InviteExpiresAt { get; set; }
+    public CampusStatus? CampusStatus { get; set; }
+}
+
+/// <summary>One explicit, temporary choice per profile. Replacing it keeps no history.</summary>
+public class CampusStatus
+{
+    public int StudentId { get; set; }
+    public string Kind { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
 }
 
 /// <summary>One row per pair. For a block the sender is always the blocker.

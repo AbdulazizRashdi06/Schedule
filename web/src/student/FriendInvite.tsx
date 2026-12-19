@@ -51,7 +51,7 @@ export function ReceivedInvite({ token, alias, onDismiss, onSent }: {
         <button aria-label="Dismiss invitation" className="press -mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-full tint" onClick={onDismiss}><Icon name="x" /></button>
       </div>
       {!from && !error && <Sk className="h-8 w-40 rounded-xl" />}
-      {from && <p className={note}>{alias ? 'Check who sent the link. Once they accept, you’ll both see shared breaks each day.' : 'Choose an alias below, then send your request.'}</p>}
+          {from && <p className={note}>{alias ? 'Check who sent the link. Once they accept, you’ll both see shared breaks and any statuses you choose to share.' : 'Choose an alias below, then send your request.'}</p>}
       <ErrorText>{error}</ErrorText>
       {from && alias && <Button busy={busy} className="mt-2" onClick={send}>Send request</Button>}
     </section>

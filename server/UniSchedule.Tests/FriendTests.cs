@@ -14,18 +14,107 @@ public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await response.EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>();
     static Task<JsonElement> List(HttpClient c) => c.GetFromJsonAsync<JsonElement>(Root);
 
-    async Task<HttpClient> Student(string universityId, HttpClient? browser = null)
+    async Task<HttpClient> Student(string universityId, HttpClient? browser = null, bool createProfile = true)
     {
         var c = browser ?? factory.Client();
         var code = (await Read(await c.PostAsJsonAsync("/api/auth/request-code", new { universityId }))).GetProperty("testCode").GetString();
         (await c.PostAsJsonAsync("/api/auth/verify", new { universityId, code })).EnsureSuccessStatusCode();
-        (await c.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "off" })).EnsureSuccessStatusCode();
+        if (createProfile)
+            (await c.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "off" })).EnsureSuccessStatusCode();
         return c;
     }
 
     static async Task<string> Invite(HttpClient c) =>
         (await Read(await c.PostAsync(Root + "/invite", null))).GetProperty("token").GetString()!;
     static Task<HttpResponseMessage> Request(HttpClient c, string token) => c.PostAsJsonAsync(Root + "/request", new { token });
+    const string Campus = Root + "/campus";
+    static Task<HttpResponseMessage> Share(HttpClient c, string kind = "coffee", int minutes = 30) =>
+        c.PutAsJsonAsync(Campus, new { kind, minutes });
+
+    [Fact]
+    public async Task Campus_mode_requires_an_alias_a_preset_and_a_bounded_duration()
+    {
+        var anonymous = factory.Client();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Share(anonymous)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.DeleteAsync(Campus)).StatusCode);
+        var noAlias = await Student("25-9061", createProfile: false);
+        Assert.Equal(HttpStatusCode.Conflict, (await Share(noAlias)).StatusCode);
+        var a = await Student("25-9062");
+        foreach (var kind in new[] { "", "invisible", "Cafe at the library", "COFFEE" })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Share(a, kind)).StatusCode);
+        foreach (var minutes in new[] { -30, 0, 1, 31, 121, int.MaxValue })
+            Assert.Equal(HttpStatusCode.BadRequest, (await Share(a, minutes: minutes)).StatusCode);
+        Assert.Equal(JsonValueKind.Null, (await List(a)).GetProperty("campus").ValueKind);
+    }
+
+    [Fact]
+    public async Task Campus_mode_only_reaches_approved_friends_and_expires_at_the_server_deadline()
+    {
+        using var app = new ClockedApi();
+        var a = await Student("25-9071", app.Browser());
+        var b = await Student("25-9072", app.Browser());
+        var c = await Student("25-9073", app.Browser());
+        (await Share(a)).EnsureSuccessStatusCode();
+        var token = await Invite(a);
+        var preview = await Read(await b.PostAsJsonAsync(Root + "/invite/preview", new { token }));
+        Assert.Single(preview.EnumerateObject());
+        (await Request(b, token)).EnsureSuccessStatusCode();
+        Assert.False((await List(b)).GetProperty("outgoing")[0].TryGetProperty("campus", out _));
+        var id = (await List(a)).GetProperty("incoming")[0].GetProperty("id").GetInt32();
+        (await a.PostAsync($"{Root}/{id}/accept", null)).EnsureSuccessStatusCode();
+        Assert.Empty((await List(c)).GetProperty("friends").EnumerateArray());
+        (await Request(c, await Invite(a))).EnsureSuccessStatusCode();
+        Assert.False((await List(a)).GetProperty("incoming")[0].TryGetProperty("campus", out _));
+        var response = await b.GetAsync(Root);
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        var overview = await Read(response);
+        var status = overview.GetProperty("friends")[0].GetProperty("campus");
+        Assert.Equal(new[] { "expires", "kind" }, status.EnumerateObject().Select(x => x.Name).Order());
+        Assert.Equal("coffee", status.GetProperty("kind").GetString());
+        Assert.Equal(30 * 60000, status.GetProperty("expires").GetInt64() - overview.GetProperty("serverNow").GetInt64());
+        Assert.Equal(JsonValueKind.Null, overview.GetProperty("campus").ValueKind);
+        app.Time.Advance(TimeSpan.FromMinutes(30) - TimeSpan.FromMilliseconds(1));
+        Assert.Equal("coffee", (await List(b)).GetProperty("friends")[0].GetProperty("campus").GetProperty("kind").GetString());
+        app.Time.Advance(TimeSpan.FromMilliseconds(1));
+        Assert.Equal(JsonValueKind.Null, (await List(b)).GetProperty("friends")[0].GetProperty("campus").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await List(a)).GetProperty("campus").ValueKind);
+
+        (await Share(a, "study", 60)).EnsureSuccessStatusCode();
+        (await Share(a, "lunch", 120)).EnsureSuccessStatusCode();
+        Assert.Equal(1, await app.Db(db => db.CampusStatuses.CountAsync()));
+        var updated = (await List(b)).GetProperty("friends")[0].GetProperty("campus");
+        Assert.Equal("lunch", updated.GetProperty("kind").GetString());
+        Assert.Equal(app.Time.GetUtcNow().AddHours(2).ToUnixTimeMilliseconds(), updated.GetProperty("expires").GetInt64());
+        (await b.DeleteAsync(Campus)).EnsureSuccessStatusCode();
+        Assert.Equal("lunch", (await List(a)).GetProperty("campus").GetProperty("kind").GetString());
+        (await a.DeleteAsync(Campus)).EnsureSuccessStatusCode();
+        Assert.Equal(JsonValueKind.Null, (await List(b)).GetProperty("friends")[0].GetProperty("campus").ValueKind);
+        Assert.Equal(0, await app.Db(db => db.CampusStatuses.CountAsync()));
+    }
+
+    [Theory]
+    [InlineData("today")]
+    [InlineData("always")]
+    public async Task Invisible_mode_clears_the_status_and_suspends_it_in_both_directions(string pause)
+    {
+        var a = await Student(pause == "today" ? "25-9081" : "25-9083");
+        var b = await Student(pause == "today" ? "25-9082" : "25-9084");
+        (await Request(b, await Invite(a))).EnsureSuccessStatusCode();
+        var id = (await List(a)).GetProperty("incoming")[0].GetProperty("id").GetInt32();
+        (await a.PostAsync($"{Root}/{id}/accept", null)).EnsureSuccessStatusCode();
+        (await Share(a, "chill")).EnsureSuccessStatusCode();
+        (await Share(b, "study")).EnsureSuccessStatusCode();
+        (await a.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await Share(a)).StatusCode);
+        foreach (var client in new[] { a, b })
+            Assert.Equal(JsonValueKind.Null, (await List(client)).GetProperty("friends")[0].GetProperty("campus").ValueKind);
+        (await a.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "off" })).EnsureSuccessStatusCode();
+        Assert.Equal(JsonValueKind.Null, (await List(a)).GetProperty("campus").ValueKind);
+        Assert.Equal(JsonValueKind.Null, (await List(b)).GetProperty("friends")[0].GetProperty("campus").ValueKind);
+        Assert.Equal("study", (await List(a)).GetProperty("friends")[0].GetProperty("campus").GetProperty("kind").GetString());
+        (await a.DeleteAsync($"{Root}/{id}?state=accepted")).EnsureSuccessStatusCode();
+        Assert.Empty((await List(a)).GetProperty("friends").EnumerateArray());
+    }
 
     [Fact]
     public async Task Single_use_mutual_approval_and_private_names()
@@ -67,7 +156,9 @@ public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         static string Url(JsonElement group) => "/api/groups/invite/" + group.GetProperty("inviteCode").GetString();
         var join = new { displayName = "Two" };
         (await a.PostAsJsonAsync(Url(car) + "/join", join)).EnsureSuccessStatusCode();
+        (await Share(b)).EnsureSuccessStatusCode();
         Assert.Empty((await List(a)).GetProperty("friends").EnumerateArray());
+        Assert.DoesNotContain("coffee", await a.GetStringAsync($"/api/me/groups/{groupId}"));
         (await Request(b, await Invite(a))).EnsureSuccessStatusCode();
         var id = (await List(a)).GetProperty("incoming")[0].GetProperty("id").GetInt32();
         var path = $"{Root}/{id}";
@@ -77,6 +168,8 @@ public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.Conflict, (await a.PostAsJsonAsync(path + "/block", new { groupIds = Array.Empty<int>() })).StatusCode);
         (await a.GetAsync($"/api/me/groups/{groupId}")).EnsureSuccessStatusCode();
         (await a.PostAsJsonAsync(path + "/block", new { groupIds = new[] { groupId } })).EnsureSuccessStatusCode();
+        Assert.False((await List(a)).GetProperty("blocked")[0].TryGetProperty("campus", out _));
+        Assert.Empty((await List(b)).GetProperty("friends").EnumerateArray());
         Assert.Equal(HttpStatusCode.NotFound, (await a.GetAsync($"/api/me/groups/{groupId}")).StatusCode);
         (await b.GetAsync($"/api/me/groups/{groupId}/rides")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await b.DeleteAsync(path + "?state=accepted")).StatusCode);
@@ -104,6 +197,7 @@ public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
         var owner = await db.Students.Where(s => s.UniversityId == "25-9031").Select(s => s.Id).SingleAsync();
+        (await Share(a)).EnsureSuccessStatusCode();
         var token = await Invite(a);
         await db.FriendProfiles.Where(p => p.StudentId == owner)
             .ExecuteUpdateAsync(u => u.SetProperty(p => p.InviteExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
@@ -114,6 +208,7 @@ public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.NotFound);
         Assert.Single((await List(a)).GetProperty("incoming").EnumerateArray());
         await db.Students.Where(s => s.Id == owner).ExecuteDeleteAsync();
+        Assert.False(await db.CampusStatuses.AnyAsync(s => s.StudentId == owner));
         Assert.False(await db.FriendProfiles.AnyAsync(p => p.StudentId == owner));
         Assert.False(await db.FriendLinks.AnyAsync(l => l.SenderId == owner || l.RecipientId == owner));
     }
@@ -181,11 +276,17 @@ public class FriendTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var visible = await List(b);
         Assert.Equal(690, visible.GetProperty("minute").GetInt32());
         var friend = visible.GetProperty("friends")[0];
-        Assert.Equal(new[] { "alias", "id", "nickname", "sharedBreak" }, friend.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "alias", "campus", "id", "nickname", "sharedBreak" }, friend.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(JsonValueKind.Null, friend.GetProperty("campus").ValueKind);
         var gap = friend.GetProperty("sharedBreak");
         Assert.Equal(2, gap.EnumerateObject().Count());
         Assert.Equal("11:15", gap.GetProperty("start").GetString());
         Assert.Equal("12:15", gap.GetProperty("end").GetString());
+
+        (await Share(a, "coffee", 60)).EnsureSuccessStatusCode();
+        var withStatus = (await List(b)).GetProperty("friends")[0];
+        Assert.Equal("coffee", withStatus.GetProperty("campus").GetProperty("kind").GetString());
+        Assert.True(JsonElement.DeepEquals(gap, withStatus.GetProperty("sharedBreak")));
 
         (await a.PutAsJsonAsync(Root + "/profile", new { alias = "Ash", pause = "today" })).EnsureSuccessStatusCode();
         foreach (var client in new[] { a, b })

@@ -7,13 +7,13 @@ using UniSchedule.Api.Data;
 
 namespace UniSchedule.Tests;
 
-/// <summary>The teacher and friend migrations only add tables: a live database keeps every student, pick and device through it.</summary>
+/// <summary>The teacher, friend and Campus Mode migrations only add tables. Existing student data stays in place.</summary>
 public sealed class MigrationTests : IDisposable
 {
     static readonly string[] NewTables =
     [
         "BlockedEmails", "ClassChanges", "OfficeHours", "TeachNotices", "TeacherNames", "TeacherPushSubscriptions",
-        "TeacherSections", "TeacherSeens", "TeacherSlots", "Teachers", "FriendLinks", "FriendProfiles",
+        "TeacherSections", "TeacherSeens", "TeacherSlots", "Teachers", "FriendLinks", "FriendProfiles", "CampusStatuses",
     ];
 
     readonly SqliteConnection conn = new("Data Source=:memory:");
@@ -93,27 +93,53 @@ public sealed class MigrationTests : IDisposable
         Assert.True(group.Members.Single().ShowClasses);
         Assert.Empty(db.FriendProfiles);
         Assert.Empty(db.FriendLinks);
+        Assert.Empty(db.CampusStatuses);
         Assert.Empty(db.Teachers);
         Assert.Empty(db.ClassChanges);
     }
 
     [Fact]
-    public void Teachers_and_student_friends_only_create_tables_and_indexes()
+    public void Teachers_friends_and_campus_mode_only_create_tables_and_indexes()
     {
         var all = db.GetService<IMigrationsAssembly>();
         var ids = all.Migrations.Keys.Order().ToList();
-        Assert.EndsWith("_StudentFriends", ids[^1]);
-        Assert.EndsWith("_Teachers", ids[^2]);
-        Assert.EndsWith("_S1AuthBinding", ids[^3]);
+        Assert.EndsWith("_CampusMode", ids[^1]);
+        Assert.EndsWith("_StudentFriends", ids[^2]);
+        Assert.EndsWith("_Teachers", ids[^3]);
+        Assert.EndsWith("_S1AuthBinding", ids[^4]);
         Assert.Single(ids, id => id.EndsWith("_Teachers"));
 
-        var up = ids.TakeLast(2).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
+        var up = ids.TakeLast(3).SelectMany(id => all.CreateMigration(all.Migrations[id], db.Database.ProviderName!).UpOperations).ToList();
         Assert.All(up, o => Assert.True(o is CreateTableOperation or CreateIndexOperation, $"{o.GetType().Name} is not additive."));
         Assert.Equal(NewTables.Order(), up.OfType<CreateTableOperation>().Select(o => o.Name).Order());
         Assert.All(up.OfType<CreateIndexOperation>(), o => Assert.Contains(o.Table, NewTables));
         // The model and the migrations agree: there is nothing left to migrate.
         db.Database.Migrate();
         Assert.False(db.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
+    public void Campus_mode_preserves_existing_connections_and_starts_off()
+    {
+        db.GetService<IMigrator>().Migrate("StudentFriends");
+        var a = new Student { UniversityId = "25-9511", Email = "a@example.test" };
+        var b = new Student { UniversityId = "25-9512", Email = "b@example.test" };
+        db.AddRange(a, b);
+        db.SaveChanges();
+        db.AddRange(new FriendProfile { StudentId = a.Id, Alias = "Sun", PausedUntil = DateTimeOffset.MaxValue },
+            new FriendProfile { StudentId = b.Id, Alias = "Sky" },
+            new FriendLink { SenderId = a.Id, RecipientId = b.Id, State = "accepted", SenderNickname = "Blue" });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+        var before = Schema();
+
+        db.Database.Migrate();
+
+        var after = Schema();
+        foreach (var (name, sql) in before) Assert.Equal(sql, after[name]);
+        Assert.True(db.FriendProfiles.Single(p => p.StudentId == a.Id).PausedUntil > DateTimeOffset.UtcNow);
+        Assert.Equal("Blue", db.FriendLinks.Single(l => l.State == "accepted").SenderNickname);
+        Assert.Empty(db.CampusStatuses);
     }
 
     [Fact]

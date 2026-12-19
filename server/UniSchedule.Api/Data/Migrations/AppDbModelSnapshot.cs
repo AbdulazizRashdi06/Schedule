@@ -176,6 +176,25 @@ namespace UniSchedule.Api.Data.Migrations
                     b.ToTable("AppSettings");
                 });
 
+            modelBuilder.Entity("UniSchedule.Api.Data.CampusStatus", b =>
+                {
+                    b.Property<int>("StudentId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("ExpiresAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("StudentId");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.ToTable("CampusStatuses");
+                });
+
             modelBuilder.Entity("UniSchedule.Api.Data.ClassNote", b =>
                 {
                     b.Property<int>("Id")
@@ -1940,6 +1959,15 @@ namespace UniSchedule.Api.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("UniSchedule.Api.Data.CampusStatus", b =>
+                {
+                    b.HasOne("UniSchedule.Api.Data.FriendProfile", null)
+                        .WithOne("CampusStatus")
+                        .HasForeignKey("UniSchedule.Api.Data.CampusStatus", "StudentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("UniSchedule.Api.Data.ClassNote", b =>
                 {
                     b.HasOne("UniSchedule.Api.Data.Course", "Course")
@@ -2420,6 +2448,11 @@ namespace UniSchedule.Api.Data.Migrations
                     b.Navigation("Majors");
 
                     b.Navigation("Sections");
+                });
+
+            modelBuilder.Entity("UniSchedule.Api.Data.FriendProfile", b =>
+                {
+                    b.Navigation("CampusStatus");
                 });
 
             modelBuilder.Entity("UniSchedule.Api.Data.Major", b =>

@@ -2,9 +2,10 @@ import { useState } from 'react'
 import { Button, Icon, TextField, cx } from '../components/ui'
 import { fmtDuration } from '../lib/slots'
 import { fmtRange, minutes } from '../lib/time'
+import { FriendStatus, type CampusStatus } from './CampusMode'
 
 export type Person = { id: number; alias: string }
-export type Friend = Person & { nickname: string | null; sharedBreak: { start: string; end: string } | null }
+export type Friend = Person & { nickname: string | null; sharedBreak: { start: string; end: string } | null; campus: CampusStatus | null }
 
 const note = 'text-[15px] leading-snug font-semibold text-muted'
 
@@ -46,7 +47,7 @@ export function AliasForm({ save }: { save: (alias: string) => void }) {
       <FriendsArt />
       <div className="text-center">
         <h2 className="display text-[32px] leading-none tracking-[-0.04em]">Choose your alias</h2>
-        <p className={cx(note, 'mt-2')}>Use a nickname instead of your real name. Friends see your alias and shared breaks.</p>
+        <p className={cx(note, 'mt-2')}>Use a nickname instead of your real name. Friends see your alias, shared breaks and any status you choose to share.</p>
       </div>
       <div>
         <TextField label="3–8 English letters" maxLength={8} autoComplete="off" spellCheck={false} value={alias}
@@ -78,6 +79,7 @@ export function FriendRow({ person, minute, paused, onClick }: { person: Friend;
             <span>· {fmtDuration(minutes(gap.end) - (current ? minute : minutes(gap.start)))}{current && ' left'}</span>
           </> : paused ? alias : 'No shared break'}
         </span>}
+        {!paused && person.campus && <FriendStatus status={person.campus} />}
       </span>
       <Icon name="back" className="rotate-180" />
     </button>

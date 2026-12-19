@@ -207,6 +207,8 @@ public sealed class UsageRetention(IServiceScopeFactory scopes, UsageBuffer buff
                     await UsageAnalytics.Prune(db, now, stoppingToken);
                     // Sign-in codes are only kept for a day (each ID's old ones also go when it asks for a new one).
                     await UniSchedule.Api.Auth.LoginCodes.Purge(db, now, stoppingToken);
+                    // Expired statuses are already hidden on read. Remove their rows as part of hourly cleanup.
+                    await db.CampusStatuses.Where(s => s.ExpiresAt <= now).ExecuteDeleteAsync(stoppingToken);
                     lastPrune = now;
                 }
             }

@@ -10,6 +10,8 @@ namespace UniSchedule.Api.Students;
 public static class FriendEndpoints
 {
     public record ProfileBody(string? Alias, string? Pause);
+    public record CampusBody(string? Kind, int Minutes);
+    sealed record CampusView(string Kind, long Expires);
     public record RequestBody(string? Token);
     public record NicknameBody(string? Nickname);
     public record BlockBody(int[]? GroupIds);
@@ -18,6 +20,10 @@ public static class FriendEndpoints
     static readonly TimeSpan Oman = TimeSpan.FromHours(4);
     static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
     static IResult InvalidInvite() => Errors.NotFound("This invitation isn't available. Ask for a new one.");
+
+    // Whether a status is visible never depends on the timing of the cleanup worker.
+    static CampusView? Active(CampusStatus? status, DateTimeOffset now) =>
+        status is not null && status.ExpiresAt > now ? new(status.Kind, status.ExpiresAt.ToUnixTimeMilliseconds()) : null;
 
     // The preview and redemption use the same checks. Neither distinguishes expired,
     // blocked, already used, or self-invites. Never put the token in an API URL.
@@ -77,7 +83,7 @@ public static class FriendEndpoints
         {
             var me = http.User.Id();
             var now = clock.GetUtcNow();
-            var profile = await db.FriendProfiles.FindAsync([me], ct);
+            var profile = await db.FriendProfiles.Include(p => p.CampusStatus).SingleOrDefaultAsync(p => p.StudentId == me, ct);
             var setupDone = await db.Students.AnyAsync(s => s.Id == me && s.SetupStep == "done" &&
                 s.SetupCompletedAt != null && db.Semesters.Any(sem => sem.IsCurrent && sem.Id == s.SetupSemesterId), ct);
             var pause = profile?.PausedUntil is { } until && until > now
@@ -86,14 +92,17 @@ public static class FriendEndpoints
             var links = await (from link in Mine(db, me, now)
                                join other in db.FriendProfiles on (link.SenderId == me ? link.RecipientId : link.SenderId) equals other.StudentId
                                orderby link.Id descending
-                               select new { link, other.StudentId, other.Alias, other.PausedUntil }).ToListAsync(ct);
+                               select new { link, other.StudentId, other.Alias, other.PausedUntil, other.CampusStatus }).ToListAsync(ct);
             var visible = links.Where(x => x.link.State == Accepted && !(x.PausedUntil > now)).Select(x => x.StudentId).ToArray();
             Dictionary<int, FriendBreaks.Window> breaks = pause == "off" && visible.Length > 0
                 ? await FriendBreaks.ForAsync(db, me, visible, clock, config, ct) : [];
+            var asOf = clock.GetUtcNow();
             return Results.Ok(new
             {
                 alias = profile?.Alias,
                 setupDone,
+                serverNow = asOf.ToUnixTimeMilliseconds(),
+                campus = pause == "off" ? Active(profile?.CampusStatus, asOf) : null,
                 minute = (int)now.ToOffset(Oman).TimeOfDay.TotalMinutes,
                 inviteExpires = profile?.InviteExpiresAt is { } expires && expires > now ? expires.ToUnixTimeMilliseconds() : (long?)null,
                 pause,
@@ -101,6 +110,7 @@ public static class FriendEndpoints
                 {
                     x.link.Id, x.Alias,
                     nickname = x.link.SenderId == me ? x.link.SenderNickname : x.link.RecipientNickname,
+                    campus = pause == "off" && !(x.PausedUntil > now) ? Active(x.CampusStatus, asOf) : null,
                     sharedBreak = breaks.GetValueOrDefault(x.StudentId)
                 }),
                 incoming = links.Where(x => x.link.State == Pending && x.link.RecipientId == me).Select(x => new { x.link.Id, x.Alias }),
@@ -129,6 +139,34 @@ public static class FriendEndpoints
                 "today" => new DateTimeOffset(clock.GetUtcNow().ToOffset(Oman).Date.AddDays(1), Oman).ToUniversalTime(),
                 _ => null
             };
+            // Going invisible permanently ends this status, even if sharing resumes before its expiry.
+            if (profile.PausedUntil is not null)
+                await db.CampusStatuses.Where(s => s.StudentId == me).ExecuteDeleteAsync(ct);
+            return Results.NoContent();
+        });
+
+        friends.MapPut("/campus", async (CampusBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>
+        {
+            if (body.Kind is not ("coffee" or "study" or "lunch" or "chill"))
+                return Errors.BadRequest("Choose a Campus Mode status.");
+            if (body.Minutes is not (30 or 60 or 120))
+                return Errors.BadRequest("Choose 30 minutes, 1 hour or 2 hours.");
+
+            var me = http.User.Id();
+            var profile = await db.FriendProfiles.Include(p => p.CampusStatus).SingleOrDefaultAsync(p => p.StudentId == me, ct);
+            if (profile is null) return Errors.Conflict("Choose an alias first.");
+            var now = clock.GetUtcNow();
+            if (profile.PausedUntil > now) return Errors.Conflict("Turn off Invisible mode to share a status.");
+            profile.CampusStatus ??= new CampusStatus { StudentId = me };
+            profile.CampusStatus.Kind = body.Kind;
+            profile.CampusStatus.ExpiresAt = now.AddMinutes(body.Minutes);
+            return Results.NoContent();
+        });
+
+        friends.MapDelete("/campus", async (HttpContext http, AppDb db, CancellationToken ct) =>
+        {
+            var me = http.User.Id();
+            await db.CampusStatuses.Where(s => s.StudentId == me).ExecuteDeleteAsync(ct);
             return Results.NoContent();
         });
 

@@ -5,12 +5,15 @@ import { Button, Confirm, ErrorText, Icon, Sheet, Sk, TextField, Toast, cx, useT
 import ConnectionsHeader from './ConnectionsHeader'
 import { AliasForm, FriendRow, FriendsArt, type Friend, type Person } from './FriendCards'
 import { InviteSheet, ReceivedInvite, type Invite } from './FriendInvite'
+import { CampusButton, CampusPicker, type CampusStatus } from './CampusMode'
 
 type Pause = 'off' | 'today' | 'always'
 type Overview = {
   alias: string | null
   setupDone: boolean
   minute: number
+  serverNow: number
+  campus: CampusStatus | null
   pause: Pause
   inviteExpires: number | null
   friends: Friend[]
@@ -29,8 +32,8 @@ const choices: Record<Pause, string> = { off: 'Off', today: 'Until tomorrow', al
 export default function Friends() {
   const navigate = useNavigate()
   const token = useLocation().hash.slice(1)
-  const [data, setData] = useState<Overview>()
-  const [sheet, setSheet] = useState<'invite' | 'pause' | number>()
+  const [data, setData] = useState<Overview & { requestedAt: number }>()
+  const [sheet, setSheet] = useState<'invite' | 'pause' | 'campus' | number>()
   const [invite, setInvite] = useState<Invite | null>(null)
   const [decision, setDecision] = useState<Decision>()
   const [busy, setBusy] = useState(false)
@@ -41,11 +44,13 @@ export default function Friends() {
   // Never persist availability. Ignore late responses after a refresh or a privacy change.
   const load = useCallback(async () => {
     const request = ++version.current
+    const requestedAt = Date.now()
     try {
       const result = await api.get<Overview>(root)
       if (request !== version.current) return
       result.friends.sort((a, b) => (a.sharedBreak?.start ?? '99').localeCompare(b.sharedBreak?.start ?? '99'))
-      setData(result)
+      setData({ ...result, requestedAt })
+      if (result.pause !== 'off') setSheet(current => current === 'campus' ? undefined : current)
       setInvite(prev => prev?.expires === result.inviteExpires ? prev : null)
       setError('')
     } catch (e) {
@@ -55,6 +60,23 @@ export default function Friends() {
       setError(errorText(e))
     }
   }, [])
+
+  // Drop expired statuses even between polls. Count down from the server's clock so a
+  // device set to a different time can't extend visibility. Only the next expiry needs a timer.
+  useEffect(() => {
+    if (!data) return
+    const next = Math.min(data.campus?.expires ?? Infinity, ...data.friends.map(p => p.campus?.expires ?? Infinity))
+    if (!Number.isFinite(next)) return
+    const delay = next - data.serverNow - (Date.now() - data.requestedAt)
+    const timer = window.setTimeout(() => {
+      setData(current => current !== data ? current : {
+        ...data,
+        campus: data.campus?.expires === next ? null : data.campus,
+        friends: data.friends.map(p => p.campus?.expires === next ? { ...p, campus: null } : p),
+      })
+    }, Math.max(0, delay))
+    return () => window.clearTimeout(timer)
+  }, [data])
 
   // Two friends scanning a code together should see the request while the code is still open.
   const scanning = sheet === 'invite' && !!invite
@@ -121,29 +143,30 @@ export default function Friends() {
               <section className="rounded-[24px] bg-navy px-5 pt-5 text-cream">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
                   <div>
-                    <p className="label text-[11px] text-sky">Your alias</p>
+                    <p className="label text-[11px] text-ice">Your alias</p>
                     <h2 className="display mt-1 text-[clamp(23px,7.5vw,30px)] leading-none tracking-[-0.02em] wrap-anywhere">{data.alias}</h2>
                   </div>
-                  <Button variant="sky" aria-label="Invite a friend" className="px-4!" onClick={() => data.inviteExpires ? setSheet('invite') : createInvite()}>
+                  <Button variant="sky" aria-label="Invite a friend" className="px-4! enabled:text-[color:var(--p-navy)]" onClick={() => data.inviteExpires ? setSheet('invite') : createInvite()}>
                     <svg aria-hidden="true" width="19" height="19" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round">
                       <path d="M2 2h6v6H2zm10 0h6v6h-6zM2 12h6v6H2zm9 0h3v3h4m-6 1v3m6-8v2m-3 5h4" />
                     </svg>
                     Invite
                   </Button>
                 </div>
-                <button className="press flex min-h-[54px] w-full items-center gap-2 border-t border-cream/20 py-2 text-left text-[15px] font-bold" onClick={() => setSheet('pause')}>
+                <CampusButton status={data.campus} paused={paused} onClick={() => setSheet(paused ? 'pause' : 'campus')} />
+                <button className="press flex min-h-[54px] w-full items-center gap-2 py-2 text-left text-[15px] font-bold" onClick={() => setSheet('pause')}>
                   <svg viewBox="0 0 24 24" aria-hidden="true" className="size-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M3 3l18 18M10 5.3q7-2 12 6.7-1 2-3 4M6 6.5Q3 9 2 12q6 10 15 5M10 10a3 3 0 0 0 4 4" />
                   </svg>
                   Invisible mode
-                  <span className="ml-auto text-right text-sky">{data.pause === 'today' ? 'Today' : paused ? 'On' : 'Off'}</span>
+                  <span className="ml-auto text-right text-ice">{data.pause === 'today' ? 'Today' : paused ? 'On' : 'Off'}</span>
                   <Icon name="back" className="size-4 rotate-180" />
                 </button>
               </section>
 
               {data.incoming.length > 0 && <section className={card}>
                 <h2 className={heading}>Requests ({data.incoming.length})</h2>
-                <p className={hint}>Aliases can repeat. Check the request number with your friend. Accepting shares your breaks each day.</p>
+                <p className={hint}>Aliases can repeat. Check the request number with your friend. Accepting shares your breaks and any status you set.</p>
                 {data.incoming.map(p => <div key={p.id} className="border-t border-navy/10 pt-3">
                   <strong className="text-lg">{p.alias}</strong> <span className="label text-xs text-muted">#{p.id}</span>
                   <div className="mt-2 flex flex-wrap gap-1 [&>button]:px-3">
@@ -159,7 +182,7 @@ export default function Friends() {
                   <h2 className={heading}>Shared breaks</h2>
                   <span className="label text-[11px] text-muted">Today</span>
                 </div>
-                {paused ? <p className={hint}>Break sharing is paused. Your groups and rides are unchanged.</p> :
+                {paused ? <p className={hint}>Breaks and statuses are paused. Your groups and rides are unchanged.</p> :
                   !data.setupDone ? <Link className="font-bold underline" to="/setup">Finish timetable setup →</Link> :
                     <p className={hint}>Timetable gaps of 30+ minutes in Oman time. Friends may be off campus.</p>}
                 {data.friends.map(p => <FriendRow key={p.id} person={p} minute={data.minute} paused={paused} onClick={() => setSheet(p.id)} />)}
@@ -188,13 +211,18 @@ export default function Friends() {
               <InviteSheet key={invite?.token ?? 'empty'} open={sheet === 'invite'} onClose={() => { close(); void load() }} alias={data.alias}
                 invite={invite} active={!!data.inviteExpires} requests={data.incoming.length} busy={busy} create={createInvite}
                 revoke={() => run(async () => { await api.del(root + '/invite'); close() }, 'Link disabled')} />
+              <Sheet open={sheet === 'campus' && !paused} onClose={close} label="Campus Mode">
+                <CampusPicker status={data.campus} busy={busy} close={close}
+                  save={(kind, minutes) => run(async () => { await api.put(root + '/campus', { kind, minutes }); close() }, 'Status shared')}
+                  clear={() => run(async () => { await api.del(root + '/campus'); close() }, 'Status cleared')} />
+              </Sheet>
               <Sheet open={sheet === 'pause'} onClose={close} label="Invisible mode">
                 <h2 className={heading}>Invisible mode</h2>
-                <p className={hint}>Pause shared breaks in both directions. Friends won’t see that you paused. Groups and car rides keep using your timetable.</p>
+                <p className={hint}>Turning this on clears your status and hides breaks and statuses both ways. Friends won’t see that you paused. Groups and car rides keep using your timetable.</p>
                 {(Object.keys(choices) as Pause[]).map(value =>
                   <button key={value} disabled={busy} aria-pressed={data.pause === value}
                     className={cx('press flex min-h-14 items-center justify-between rounded-2xl px-4 text-left font-extrabold', data.pause === value ? 'bg-navy text-cream' : 'bg-paper')}
-                    onClick={() => run(async () => { await api.put(root + '/profile', { alias: data.alias, pause: value }); close() }, value === 'off' ? 'Break sharing on' : 'Break sharing paused')}>
+                    onClick={() => run(async () => { await api.put(root + '/profile', { alias: data.alias, pause: value }); close() }, value === 'off' ? 'Invisible mode off' : 'Invisible mode on')}>
                     {choices[value]} {data.pause === value && <Icon name="check" />}
                   </button>)}
                 <Button variant="ghost" onClick={close}>Close</Button>
@@ -226,7 +254,7 @@ export default function Friends() {
               <p className="mt-3 font-bold">You’ll also leave these groups and their ride plans.</p>
               <ul className="mt-2 list-inside list-disc">{decision.groups.map(g => <li className="wrap-anywhere" key={g.id}>{g.name}</li>)}</ul>
             </>}
-          </> : 'You’ll stop sharing breaks. Your shared groups will stay the same.'}
+          </> : 'You’ll stop sharing breaks and statuses. Your shared groups will stay the same.'}
           danger confirmLabel={decision.groups ? 'Block' : 'Remove'} onClose={() => setDecision(undefined)}
           onConfirm={async () => {
             const path = root + '/' + decision.person.id
