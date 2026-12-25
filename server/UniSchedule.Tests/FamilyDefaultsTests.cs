@@ -41,7 +41,7 @@ public class FamilyDefaultsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             $"{tag}102,Intro to AI,{tag}AI,Core,1,1,B,Mon,08:00-09:30,R2\n" +
             $"{tag}201,Data Structures,{tag}CS,Core,2,1,C,Tue,08:00-09:30,R3\n" +
             $"{tag}LS,English,,LS,,1,D,Thu,08:00-09:30,R4\n";
-        var id = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year }))).GetProperty("id").GetInt32();
+        var id = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "fall.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/admin/semesters/{id}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/admin/semesters/{id}/publish", null)).StatusCode);
@@ -299,7 +299,7 @@ public class FamilyDefaultsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "FIE1,Listed for CS,FICS,Elective,,1,C,Tue,08:00-09:30,R3\n" +
             "FIE2,Listed for another,FIOTH,Elective,,1,D,Wed,08:00-09:30,R4\n" +
             "FIE3,Closed,FIOTH,Elective,,1,D,Thu,08:00-09:30,R4\n";
-        var sem = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2052 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2052 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "fi.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         var majors = (await Json(await c.GetAsync("/api/admin/majors"))).EnumerateArray().ToDictionary(m => m.GetProperty("code").GetString()!, m => m.GetProperty("id").GetInt32());

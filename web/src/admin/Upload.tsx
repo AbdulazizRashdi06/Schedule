@@ -506,7 +506,7 @@ export function CheckStep({ p, onBack, onNext, backLabel = 'Back' }: { p: Previe
 
 function NewSemester({ onCreated }: { onCreated: (id: number) => void }) {
   const now = campusNow()
-  const [term, setTerm] = useState(now.getMonth() >= 7 ? 'Spring' : 'Fall')
+  const [term, setTerm] = useState(now.getMonth() >= 7 ? 'Spring' : 'Winter')
   const [year, setYear] = useState(String(now.getMonth() >= 7 ? now.getFullYear() + 1 : now.getFullYear()))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -516,7 +516,7 @@ function NewSemester({ onCreated }: { onCreated: (id: number) => void }) {
         <label className="flex flex-col gap-1.5">
           <span className="label text-[11px] tracking-[0.12em]">Term</span>
           <Select value={term} onChange={(e) => setTerm(e.target.value)} className="w-40">
-            <option>Fall</option>
+            <option>Winter</option>
             <option>Spring</option>
             <option>Summer</option>
           </Select>

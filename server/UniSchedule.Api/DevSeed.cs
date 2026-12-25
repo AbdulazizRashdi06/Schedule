@@ -43,14 +43,14 @@ public static class DevSeed
         }
         var now = DateTimeOffset.UtcNow;
         // A full 15-week term, so week numbers and the views that page through weeks have a real semester to show.
-        var semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, CreatedAt = now, Week1Start = new DateOnly(2026, 9, 6), LastWeek = 15 };
+        var semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, CreatedAt = now, Week1Start = new DateOnly(2026, 9, 6), LastWeek = 15 };
         db.Semesters.Add(semester);
         await db.SaveChangesAsync();
         await ScheduleImport.ApplyAsync(db, semester, parsed, TimeProvider.System, CancellationToken.None);
         semester.IsCurrent = true;
         semester.PublishedAt = now;
         await db.SaveChangesAsync();
-        log.LogInformation("Seeded Fall 2026 with {Courses} courses from {File}", parsed.Courses.Count, file);
+        log.LogInformation("Seeded Winter 2026 with {Courses} courses from {File}", parsed.Courses.Count, file);
     }
 
     static string? FindSample(string start)

@@ -72,7 +72,7 @@ public static class SemesterWeeks
             min = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.MinAsync(meetings, m => m.Date, ct);
             max = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.MaxAsync(meetings, m => m.Date, ct);
         }
-        var first = Sunday(s.Week1Start ?? min ?? new DateOnly(s.Year, s.Term == "Fall" ? 9 : s.Term == "Summer" ? 6 : 2, 1));
+        var first = Sunday(s.Week1Start ?? min ?? new DateOnly(s.Year, s.Term == "Winter" ? 9 : s.Term == "Summer" ? 6 : 2, 1));
         var fromDates = max is DateOnly last && (Sunday(last).DayNumber - first.DayNumber) / 7 + 1 is var n && n >= 1 ? n : (int?)null;
         var count = (s.Week1Start is not null ? s.LastWeek : null) ?? fromDates ?? SemesterSpan.DefaultWeeks;
         return new(first, count, s.Week1Start is not null || min is not null);

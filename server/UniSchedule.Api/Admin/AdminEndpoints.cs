@@ -12,7 +12,7 @@ namespace UniSchedule.Api.Admin;
 /// <summary>Dashboard endpoints for owners and RSA: semesters, uploads, courses and sections, majors, stats. No student names or IDs here.</summary>
 public static class AdminEndpoints
 {
-    public static readonly string[] Terms = ["Fall", "Spring", "Summer"];
+    public static readonly string[] Terms = ["Winter", "Spring", "Summer"];
     public const long MaxUploadBytes = 5 * 1024 * 1024;
 
     public record SemesterBody(string? Term, int? Year);
@@ -35,7 +35,7 @@ public static class AdminEndpoints
         // ---- Semesters ----
 
         admin.MapGet("/semesters", async (AppDb db, CancellationToken ct) =>
-            await db.Semesters.OrderByDescending(s => s.Year).ThenByDescending(s => s.Term == "Fall" ? 3 : s.Term == "Summer" ? 2 : 1)
+            await db.Semesters.OrderByDescending(s => s.Year).ThenByDescending(s => s.Term == "Winter" ? 3 : s.Term == "Summer" ? 2 : 1)
                 .Select(s => new
                 {
                     s.Id, s.Name, s.Term, s.Year, s.IsCurrent, s.PublishedAt, s.Week1Start, s.LastWeek,
@@ -45,8 +45,11 @@ public static class AdminEndpoints
 
         admin.MapPost("/semesters", async (SemesterBody body, AppDb db, TimeProvider clock, CancellationToken ct) =>
         {
-            var term = Terms.FirstOrDefault(t => t.Equals(body.Term?.Trim(), StringComparison.OrdinalIgnoreCase));
-            if (term is null) return Errors.BadRequest("Pick Fall, Spring or Summer.");
+            // Older installed clients may still submit the former name.
+            var requested = body.Term?.Trim();
+            if (string.Equals(requested, "Fall", StringComparison.OrdinalIgnoreCase)) requested = "Winter";
+            var term = Terms.FirstOrDefault(t => t.Equals(requested, StringComparison.OrdinalIgnoreCase));
+            if (term is null) return Errors.BadRequest("Pick Winter, Spring or Summer.");
             if (body.Year is not (>= 2020 and <= 2100)) return Errors.BadRequest("Enter a year like 2026.");
             var name = $"{term} {body.Year}";
             if (await db.Semesters.AnyAsync(s => s.Name == name, ct)) return Errors.Conflict($"{name} already exists.");

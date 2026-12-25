@@ -28,7 +28,7 @@ public class PlannerTests
             Rep = await Login("24-9201"); OtherRep = await Login("24-9202"); Student = await Login("24-9203"); OtherSection = await Login("24-9204");
             using (var scope = Factory.Services.CreateScope()) {
                 var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-                var semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, IsCurrent = true, PublishedAt = DateTimeOffset.UtcNow, Week1Start = new(2026, 9, 20), LastWeek = 18 };
+                var semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, IsCurrent = true, PublishedAt = DateTimeOffset.UtcNow, Week1Start = new(2026, 9, 20), LastWeek = 18 };
                 var major = new Major { Code = "CS", Name = "Computer Science", Family = "COMP" };
                 var otherMajor = new Major { Code = "LOG", Name = "Logistics", Family = "BUS" };
                 db.AddRange(semester, major, otherMajor); await db.SaveChangesAsync();

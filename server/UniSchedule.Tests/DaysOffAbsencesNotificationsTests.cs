@@ -63,7 +63,7 @@ public class DaysOffAbsencesNotificationsTests(ApiFactory factory) : IClassFixtu
         var owner = factory.Client();
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync("/api/auth/admin-login", new { username = name, password = "owner-password-1" })).StatusCode);
         var csv = "code,name,major,type,year,section,instructor,date,days,time,room\nHX101,Holiday Things,HXM,Core,1,1,Dr. H,,Sun,08:00-09:30,R1\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2070 + setups }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2070 + setups }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "c.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/admin/semesters/{sem}/weeks", new { week1Start = "2026-09-06", lastWeek = 15 })).StatusCode);
@@ -372,7 +372,7 @@ public class NotificationWorkerTests(ApiFactory factory) : IClassFixture<ApiFact
             var now0 = DateTimeOffset.UtcNow;
             // An unreadable "changes since" makes the change alerts throw.
             db.AppSettings.Add(new AppSetting { Key = Notifications.ChangesSince, Value = "not a date", UpdatedBy = "test", UpdatedAt = now0 });
-            db.AppSettings.Add(new AppSetting { Key = Notifications.PublishPending, Value = "Fall 2099", UpdatedBy = "test", UpdatedAt = now0 });
+            db.AppSettings.Add(new AppSetting { Key = Notifications.PublishPending, Value = "Winter 2099", UpdatedBy = "test", UpdatedAt = now0 });
             await db.SaveChangesAsync();
         }
         var worker = new NotificationWorker(factory.Services.GetRequiredService<IServiceScopeFactory>(), factory.Services.GetRequiredService<PushSender>(),

@@ -22,7 +22,7 @@ For local builds and private tests, place the original at `server/UniSchedule.Ap
 
 Owners and RSA staff use **Admin → Finals**. Finals Mode starts off. The prepared schedule is available for review before publication.
 
-1. Select **Fall 2026** in the semester picker. Classy calls the teaching term Fall and the university labels the exam period Winter.
+1. Select **Winter 2026** in the semester picker. This semester includes the January 2027 exams.
 2. Select **Review Winter 2026**. Use **Open source PDF** to compare the rows with the original table. Only this exact file receives the confirmed 2 PM correction.
 3. Select **Review changes**. Correct any marked rows. Check the unmatched codes against the semester’s course list. An unmatched code can appear in **All finals** but cannot put an exam on a student's Home until it matches a selected course. Review again after making edits.
 4. Select **Publish schedule**. Repeat for any additional PDFs. Check the course coverage shown on the Finals page.

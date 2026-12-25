@@ -431,7 +431,7 @@ public class CrossSiteTests(ApiFactory factory) : IClassFixture<ApiFactory>
         await factory.AddAdmin("owner-csrf", "owner-password-1", AdminRole.Owner, mustChange: false);
         var c = factory.Client();
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsJsonAsync("/api/auth/admin-login", new { username = "owner-csrf", password = "owner-password-1" })).StatusCode);
-        var sem = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2031 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2031 }))).GetProperty("id").GetInt32();
         MultipartFormDataContent File() => new() { { new ByteArrayContent("code,name,major,type,year,section,instructor,days,time,room\nLS101,Academic English,,LS,,1,Ms. D,Thu,08:00-09:30,A203\n"u8.ToArray()), "file", "evil.csv" } };
         var url = $"/api/admin/semesters/{sem}/upload/apply";
 

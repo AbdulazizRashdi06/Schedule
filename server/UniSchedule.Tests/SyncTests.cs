@@ -45,7 +45,7 @@ public class SyncTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-        var semester = new Semester { Name = "Year preservation", Term = "Fall", Year = 2072 };
+        var semester = new Semester { Name = "Year preservation", Term = "Winter", Year = 2072 };
         db.Semesters.Add(semester);
         await db.SaveChangesAsync();
         db.Courses.AddRange(
@@ -70,7 +70,7 @@ public class SyncTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "SY1101,Sync Course,SYM,Core,1,5,1,A,2026-10-12,,08:00-09:30,R1\n" +
             "SY1102,Kept Course,SYM,Core,1,,1,B,,Tue,09:45-11:15,R2\n" +
             "SY3201,Gone Course,SYM,Core,3,,1,C,,Wed,08:00-09:30,R3\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2071 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2071 }))).GetProperty("id").GetInt32();
         using (var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "s.csv" } })
             Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
 

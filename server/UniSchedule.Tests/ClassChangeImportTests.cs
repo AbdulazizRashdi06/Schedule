@@ -60,7 +60,7 @@ public sealed class ClassChangeImportTests : IDisposable
         conn.Open();
         db = new AppDb(new DbContextOptionsBuilder<AppDb>().UseSqlite(conn).Options);
         db.Database.Migrate();
-        semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, CreatedAt = Now, IsCurrent = true, PublishedAt = Now, Week1Start = new(2026, 9, 20), LastWeek = 14 };
+        semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, CreatedAt = Now, IsCurrent = true, PublishedAt = Now, Week1Start = new(2026, 9, 20), LastWeek = 14 };
         db.Semesters.Add(semester);
         db.SaveChanges();
     }

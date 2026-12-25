@@ -70,7 +70,7 @@ public class WorkerSafetyTests
         var owner = factory.Client();
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsJsonAsync("/api/auth/admin-login", new { username = "owner-worker", password = "owner-password-1" })).StatusCode);
         var csv = "code,name,major,type,year,section,instructor,date,days,time,room\nHX101,Holiday Things,HXM,Core,1,1,Dr. H,,Sun,08:00-09:30,R1\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2026 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2026 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(csv)), "file", "c.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/admin/semesters/{sem}/weeks", new { week1Start = "2026-09-06", lastWeek = 15 })).StatusCode);
@@ -275,14 +275,14 @@ public class WorkerSafetyTests
             if (n != 1) return;
             // The owner publishes the right semester while "Spring 2027 is out" is going out.
             using var scope = factory.Services.CreateScope();
-            await Publish(scope.ServiceProvider.GetRequiredService<AppDb>(), "Fall 2026");
+            await Publish(scope.ServiceProvider.GetRequiredService<AppDb>(), "Winter 2026");
         });
         var worker = Worker(factory, pushes);
         var now = DateTimeOffset.UtcNow;
         await worker.RoundAsync(now.AddSeconds(-30), now, default);
         Assert.Equal(3, pushes.Posted);
         using (var scope = factory.Services.CreateScope())
-            Assert.Equal("Fall 2026", await scope.ServiceProvider.GetRequiredService<AppDb>().AppSettings
+            Assert.Equal("Winter 2026", await scope.ServiceProvider.GetRequiredService<AppDb>().AppSettings
                 .Where(x => x.Key == Notifications.PublishPending).Select(x => x.Value).FirstOrDefaultAsync());
 
         await worker.RoundAsync(now, now.AddSeconds(30), default);
@@ -333,7 +333,7 @@ public class WorkerSafetyTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-            var semester = new Semester { Name = "AI restart", Term = "Fall", Year = 2026 };
+            var semester = new Semester { Name = "AI restart", Term = "Winter", Year = 2026 };
             var admin = new AdminUser { Username = "ai-restart-owner", Role = AdminRole.Owner, MustChangePassword = false };
             db.AddRange(semester, admin);
             await db.SaveChangesAsync();

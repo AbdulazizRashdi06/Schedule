@@ -51,7 +51,7 @@ internal static class FinalsCatalog
     internal sealed record Board(string Revision, bool Enabled, bool IsCurrent, ScheduleView[] Schedules,
         string[] CourseCodes, bool Winter2026);
 
-    internal static bool HasWinterSchedule(Semester? semester) => semester is { Year: 2026, Term: "Fall" } && FinalsPdf.Winter.Length > 0;
+    internal static bool HasWinterSchedule(Semester? semester) => semester is { Year: 2026, Term: "Winter" } && FinalsPdf.Winter.Length > 0;
 
     internal static async Task<Board> Read(AppDb db, Semester semester, CancellationToken ct)
     {

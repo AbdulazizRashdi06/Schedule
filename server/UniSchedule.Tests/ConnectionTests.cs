@@ -96,7 +96,7 @@ public class ConnectionTests(ApiFactory factory) : IClassFixture<ApiFactory>
 
     static async Task<int> PublishedSemester(HttpClient owner, int year, string csv)
     {
-        var made = await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year });
+        var made = await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year });
         Assert.True(made.IsSuccessStatusCode, $"{(int)made.StatusCode} {await made.Content.ReadAsStringAsync()}");
         var sem = (await Json(made)).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "c.csv" } };
@@ -115,7 +115,7 @@ public class ConnectionTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "code,name,major,type,year,section,instructor,date,days,time,room\nNC1101,Net Course,NCM,Core,1,1,A,2026-10-12,,08:00-09:30,R1\n");
 
         // Nested reply: courses → sections → classes, with a weekly class written as a days list and one time range.
-        fake.Replies["https://api.test/timetable?term=Fall%202091"] = """
+        fake.Replies["https://api.test/timetable?term=Winter%202091"] = """
             {"data":{"courses":[
               {"courseCode":"NC 1 101","title":"Net Course","sections":[{"no":"1","teacher":{"name":"A"},
                 "classes":[{"date":"2026-10-12","from":"08:00","to":"09:30","room":"R9"}]}]},

@@ -47,7 +47,7 @@ public class UploadFollowUpTests(ApiFactory factory) : IClassFixture<ApiFactory>
     async Task<(HttpClient Owner, int Semester, int Major)> Setup(string tag, int year, string csv)
     {
         var owner = await Owner($"owner-upload-{tag.ToLowerInvariant()}");
-        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year }))).GetProperty("id").GetInt32();
+        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year }))).GetProperty("id").GetInt32();
         await Upload(owner, id, csv);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{id}/publish", null)).StatusCode);
         var major = (await Json(await owner.GetAsync("/api/admin/majors"))).EnumerateArray()
@@ -206,7 +206,7 @@ public class UploadFollowUpTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Dates_and_times_in_arabic_digits_are_refused_not_a_crash()
     {
         var owner = await Owner("owner-upload-digits");
-        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2055 }))).GetProperty("id").GetInt32();
+        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2055 }))).GetProperty("id").GetInt32();
         var preview = await Upload(owner, id, Header + "LS101,English,,LS,,1,A,Sun,٠٨:٠٠-٠٩:٣٠,R1\n", "preview");
         Assert.False(preview.GetProperty("canApply").GetBoolean());
         Assert.Equal(2, preview.GetProperty("errors")[0].GetProperty("line").GetInt32());

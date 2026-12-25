@@ -10,7 +10,7 @@ A phone-first class timetable for GUtech students and teachers, with a dashboard
 ## Run locally
 
 ```bash
-# API on http://localhost:5085 (Development: seeds Fall 2026 from sample-data, test-mode codes)
+# API on http://localhost:5085 (Development: seeds Winter 2026 from sample-data, test-mode codes)
 cd server/UniSchedule.Api
 dotnet run --launch-profile http
 
@@ -55,7 +55,7 @@ One row per section meeting time; the header row names the columns (any order, c
 
 ## Final exams
 
-Owners and RSA staff can open **Admin → Finals** to review and publish exam PDFs. Select **Fall 2026 → Review Winter 2026** for the supplied bachelor schedule. Check the course matches, then activate **Finals Mode** to switch student Home from classes to personal exams. See the [Finals Mode guide](docs/finals-mode.md) for the PDF layout, the confirmed 2 PM correction and how to replace a single schedule.
+Owners and RSA staff can open **Admin → Finals** to review and publish exam PDFs. Select **Winter 2026 → Review Winter 2026** for the supplied bachelor schedule. Check the course matches, then activate **Finals Mode** to switch student Home from classes to personal exams. See the [Finals Mode guide](docs/finals-mode.md) for the PDF layout, the confirmed 2 PM correction and how to replace a single schedule.
 
 ## Sign-in
 

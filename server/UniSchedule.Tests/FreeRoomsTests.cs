@@ -12,7 +12,7 @@ public class FreeRoomsTests(ApiFactory factory) : IClassFixture<ApiFactory>
     static async Task<JsonElement> Json(HttpResponseMessage r) => JsonDocument.Parse(await r.Content.ReadAsStringAsync()).RootElement;
 
     /// <summary>
-    /// Fall 2026, weeks 1 to 14. Sundays: A101 08:00–09:30 and 13:15–14:45, A102 09:45–11:15. Sun 18 Oct 2026 only: Lab L2 08:00–09:30.
+    /// Winter 2026, weeks 1 to 14. Sundays: A101 08:00–09:30 and 13:15–14:45, A102 09:45–11:15. Sun 18 Oct 2026 only: Lab L2 08:00–09:30.
     /// Tuesdays: named campus spaces. Non-room entries include online classes and off-site activities.
     /// </summary>
     async Task<HttpClient> Published()
@@ -34,7 +34,7 @@ public class FreeRoomsTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "FR111,Remote class,FRM,Core,1,1,K,,Sun,08:00-09:30,Online\n" +
             "FR112,Hall class,FRM,Core,1,1,L,,Tue,08:00-09:30,Oman Hall\n" +
             "FR113,Workshop,FRM,Core,1,1,M,,Tue,08:00-09:30,ENG Warehouse\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2026 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2026 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "r.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         // Weeks 1 to 14: Sunday 20 September to Saturday 26 December.

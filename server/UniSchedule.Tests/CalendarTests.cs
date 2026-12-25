@@ -29,7 +29,7 @@ public class CalendarTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var csv = "code,name,major,type,year,section,instructor,date,days,time,room\n" +
             "CF101,Weekly Things,CFM,Core,1,1,Dr. A,,Sun,08:00-09:30,R1\n" +
             "CF102,Dated Thing,CFM,Core,1,1,Dr. B,2026-10-19,,11:30-13:00,Lab L2\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2094 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2094 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "c.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync($"/api/admin/semesters/{sem}/weeks", new { week1Start = "2026-09-06", lastWeek = 15 })).StatusCode);

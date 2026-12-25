@@ -105,9 +105,9 @@ public class LoginCode
 public class Semester
 {
     public int Id { get; set; }
-    /// <summary>"Fall 2026".</summary>
+    /// <summary>"Winter 2026".</summary>
     public string Name { get; set; } = "";
-    /// <summary>Fall, Spring or Summer.</summary>
+    /// <summary>Winter, Spring or Summer.</summary>
     public string Term { get; set; } = "";
     public int Year { get; set; }
     /// <summary>The published semester students see. At most one.</summary>
@@ -120,9 +120,9 @@ public class Semester
     public int? LastWeek { get; set; }
     public List<Course> Courses { get; set; } = [];
 
-    /// <summary>The academic year starts in the fall: Spring 2027 belongs to 2026/27.</summary>
+    /// <summary>The academic year starts with the winter semester. Spring 2027 belongs to 2026/27.</summary>
     [NotMapped]
-    public int AcademicStartYear => Term.Equals("Fall", StringComparison.OrdinalIgnoreCase) ? Year : Year - 1;
+    public int AcademicStartYear => Term.Equals("Winter", StringComparison.OrdinalIgnoreCase) ? Year : Year - 1;
 }
 
 /// <summary>One independently replaceable, reviewed exam table. No uploaded PDF or draft is stored.</summary>

@@ -23,7 +23,7 @@ public class DeleteAllDataTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Teaching_weeks_come_from_dated_classes_until_an_admin_sets_them()
     {
         var rsa = await Staff("rsa-weeks", AdminRole.Rsa);
-        var id = (await Json(await rsa.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2051 }))).GetProperty("id").GetInt32();
+        var id = (await Json(await rsa.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2051 }))).GetProperty("id").GetInt32();
         // Wed 23 Sep 2026 to Mon 7 Dec 2026: weeks of Sunday 20 Sep to Sunday 6 Dec, so 12 weeks.
         var csv = "code,name,major,type,year,section,instructor,date,time,room\n" +
             "WK101,Weeks,WK,Core,1,1,A,23/09/2026,08:00-09:30,R1\n" +
@@ -50,7 +50,7 @@ public class DeleteAllDataTests(ApiFactory factory) : IClassFixture<ApiFactory>
     {
         var owner = await Staff("owner-wipe", AdminRole.Owner);
         var rsa = await Staff("rsa-wipe", AdminRole.Rsa);
-        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2050 }))).GetProperty("id").GetInt32();
+        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2050 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent("code,name,major,type,year,section,instructor,days,time,room\nW101,Wipe,WP,Core,1,1,A,Sun,08:00-09:30,R1\n"u8.ToArray()), "file", "w.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{id}/upload/apply", file)).StatusCode);
 
@@ -74,7 +74,7 @@ public class DeleteAllDataTests(ApiFactory factory) : IClassFixture<ApiFactory>
     public async Task Delete_all_data_removes_teacher_accounts_and_their_changes_and_keeps_blocked_emails()
     {
         var owner = await Staff("owner-wipe-teachers", AdminRole.Owner);
-        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2052 }))).GetProperty("id").GetInt32();
+        var id = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2052 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent("code,name,major,type,year,section,instructor,days,time,room\nT101,Teach,TP,Core,1,1,Salim Al Harthy,Sun,08:00-09:30,R1\n"u8.ToArray()), "file", "t.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{id}/upload/apply", file)).StatusCode);
 

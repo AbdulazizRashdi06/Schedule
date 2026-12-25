@@ -36,6 +36,25 @@ public class DashboardTests(ApiFactory factory) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task Winter_is_canonical_for_new_and_legacy_clients_and_sorts_after_summer()
+    {
+        var client = await Owner("owner-winter");
+        const string path = "/api/admin/semesters";
+        const int year = 2083;
+        foreach (var term in new[] { "Summer", "Spring", " winter " })
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(path, new { term, year })).StatusCode);
+        var rows = (await Json(await client.GetAsync(path))).EnumerateArray()
+            .Where(s => s.GetProperty("year").GetInt32() == year).ToArray();
+        Assert.Equal(["Winter 2083", "Summer 2083", "Spring 2083"], rows.Select(s => s.GetProperty("name").GetString()));
+        Assert.Equal("Winter", rows[0].GetProperty("term").GetString());
+        var duplicate = await client.PostAsJsonAsync(path, new { term = "Fall", year });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var legacy = await Json(await client.PostAsJsonAsync(path, new { term = " fALL ", year = 2084 }));
+        Assert.Equal("Winter 2084", legacy.GetProperty("name").GetString());
+        Assert.Equal("Winter", legacy.GetProperty("term").GetString());
+    }
+
+    [Fact]
     public async Task Applying_an_upload_shows_under_recent_uploads()
     {
         var c = await Owner("owner-uploads");
@@ -144,14 +163,14 @@ public class DashboardTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "EX101,\"Maths, Part 1\",EXA,Core,Foundation,1,Dr. A,,Sun/Tue,08:00-09:30,R1\n" +
             "EX101,\"Maths, Part 1\",EXA,Core,Foundation,2,Dr. B,2026-10-19,,11:30-13:00,R2\n" +
             "EX201,Lab,EXA,Elective,,1,Dr. C,2026-10-20,,13:15-14:45,\n";
-        var sem = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2097 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2097 }))).GetProperty("id").GetInt32();
         using (var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "x.csv" } })
             Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
 
         var res = await c.GetAsync($"/api/admin/semesters/{sem}/export.csv");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
         Assert.Equal("text/csv", res.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("classy-fall-2097-classes.csv", res.Content.Headers.ContentDisposition?.ToString());
+        Assert.Contains("classy-winter-2097-classes.csv", res.Content.Headers.ContentDisposition?.ToString());
         var bytes = await res.Content.ReadAsByteArrayAsync();
         var text = System.Text.Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
         var lines = text.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);

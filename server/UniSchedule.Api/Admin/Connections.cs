@@ -97,7 +97,7 @@ public static class Connections
         JsonSerializer.Deserialize<Dictionary<string, string>>(c.FieldsJson) ?? [];
 
     /// <summary>The URL with {studentId} and {semester} filled in; https only (http just for localhost, when testing).</summary>
-    public static Uri? Address(string template, string studentId = "24-0161", string semester = "Fall 2026")
+    public static Uri? Address(string template, string studentId = "24-0161", string semester = "Winter 2026")
     {
         var url = template.Replace("{studentId}", Uri.EscapeDataString(studentId), StringComparison.OrdinalIgnoreCase)
             .Replace("{semester}", Uri.EscapeDataString(semester), StringComparison.OrdinalIgnoreCase);

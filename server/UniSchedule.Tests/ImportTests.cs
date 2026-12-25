@@ -26,7 +26,7 @@ public sealed class ImportTests : IDisposable
         conn.Open();
         db = new AppDb(new DbContextOptionsBuilder<AppDb>().UseSqlite(conn).Options);
         db.Database.Migrate();
-        semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, CreatedAt = Now };
+        semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, CreatedAt = Now };
         db.Semesters.Add(semester);
         db.SaveChanges();
     }

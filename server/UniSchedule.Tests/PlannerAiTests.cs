@@ -69,7 +69,7 @@ public class PlannerAiTests
         string jobId;
         using (var scope = factory.Services.CreateScope()) {
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-            var semester = new Semester { Name = "AI test", Term = "Fall", Year = 2026 };
+            var semester = new Semester { Name = "AI test", Term = "Winter", Year = 2026 };
             var admin = new AdminUser { Username = "ai-owner", Role = AdminRole.Owner, MustChangePassword = false };
             db.AddRange(semester, admin); await db.SaveChangesAsync();
             var course = new Course { SemesterId = semester.Id, Code = "CS201", Name = "Data Structures", Type = CourseType.Core, Sections = [new() { Number = "1" }] };

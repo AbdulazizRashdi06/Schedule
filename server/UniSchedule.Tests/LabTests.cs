@@ -30,7 +30,7 @@ public class LabTests(ApiFactory factory) : IClassFixture<ApiFactory>
             $"{tag}1102,Programming,{tag}CS,Core,1,1,A,Sun,08:00-09:30,R1\n" +
             $"{tag}1102-L,Programming Lab,,Elective,3,1,A,Mon,08:00-09:30,Lab 1\n" +
             $"{tag}2201,Data Structures,{tag}CS,Core,2,1,C,Tue,08:00-09:30,R3\n";
-        var id = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year }))).GetProperty("id").GetInt32();
+        var id = (await Json(await c.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "fall.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/admin/semesters/{id}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync($"/api/admin/semesters/{id}/publish", null)).StatusCode);

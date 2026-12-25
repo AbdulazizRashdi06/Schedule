@@ -80,6 +80,7 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal(NewTables.Select(t => "table " + t).Order(), added.Where(k => k.StartsWith("table ")).Order());
         Assert.All(added.Where(k => !k.StartsWith("table ")), k => Assert.Contains(NewTables, t => after[k].Contains($"ON \"{t}\"")));
 
+        Assert.Equal("Winter 2026", db.Semesters.Single(s => s.Id == semester.Id).Name);
         var kept = db.Students.Single();
         Assert.Equal(("24-0161", "24-0161@student.gutech.edu.om", (int?)15), (kept.UniversityId, kept.Email, kept.RemindMinutes));
         var pick = db.Picks.Single();
@@ -105,10 +106,51 @@ public sealed class MigrationTests : IDisposable
     }
 
     [Fact]
+    public async Task Winter_rename_keeps_the_active_term_final_exams_and_teaching_dates_in_place()
+    {
+        var migrator = db.GetService<IMigrator>();
+        migrator.Migrate("FinalsMode");
+        var fall = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, IsCurrent = true };
+        var spring = new Semester { Name = "Spring 2027", Term = "Spring", Year = 2027 };
+        var previous = new Semester { Name = "Fall 2025", Term = "Fall", Year = 2025, Week1Start = new(2025, 9, 7), LastWeek = 15 };
+        db.AddRange(fall, spring, previous);
+        db.SaveChanges();
+        var catalog = new FinalSchedule { Name = "Bachelor", SemesterId = fall.Id, ExamsJson = "[{}]" };
+        db.AddRange(catalog,
+            new AppSetting { Key = "finals.active-semester", Value = fall.Id.ToString() },
+            new AppSetting { Key = "push.publish.pending", Value = fall.Name },
+            new AppSetting { Key = "unrelated", Value = fall.Name });
+        db.SaveChanges();
+        db.ChangeTracker.Clear();
+
+        migrator.Migrate();
+        var winter = db.Semesters.AsNoTracking().Single(s => s.IsCurrent);
+        Assert.Equal((fall.Id, "Winter", "Winter 2026", 2026),
+            (winter.Id, winter.Term, winter.Name, winter.AcademicStartYear));
+        Assert.Equal(new DateOnly(2026, 8, 30), (await UniSchedule.Api.Schedule.SemesterWeeks.TeachingAsync(db, winter, default)).First);
+        var earlier = db.Semesters.AsNoTracking().Single(s => s.Id == previous.Id);
+        Assert.Equal(("Winter 2025", previous.Week1Start, previous.LastWeek), (earlier.Name, earlier.Week1Start, earlier.LastWeek));
+        var next = db.Semesters.AsNoTracking().Single(s => s.Id == spring.Id);
+        Assert.Equal(("Spring 2027", "Spring", 2026), (next.Name, next.Term, next.AcademicStartYear));
+        var exams = db.FinalSchedules.AsNoTracking().Single();
+        Assert.Equal((catalog.Id, fall.Id, catalog.ExamsJson), (exams.Id, exams.SemesterId, exams.ExamsJson));
+        var settings = db.AppSettings.AsNoTracking().ToDictionary(s => s.Key, s => s.Value);
+        Assert.Equal(fall.Id.ToString(), settings["finals.active-semester"]);
+        Assert.Equal("Winter 2026", settings["push.publish.pending"]);
+        Assert.Equal("Fall 2026", settings["unrelated"]);
+
+        migrator.Migrate("FinalsMode");
+        Assert.Equal("Fall 2026", db.Semesters.Single(s => s.IsCurrent).Name);
+        Assert.Equal("Fall 2026", db.AppSettings.Single(s => s.Key == "push.publish.pending").Value);
+        Assert.Equal(fall.Id, db.FinalSchedules.Single().SemesterId);
+    }
+
+    [Fact]
     public void Teachers_connections_and_finals_only_create_tables_and_indexes()
     {
         var all = db.GetService<IMigrationsAssembly>();
-        var ids = all.Migrations.Keys.Order().ToList();
+        // The subsequent term rename changes labels only and has a separate round-trip test.
+        var ids = all.Migrations.Keys.Order().TakeWhile(id => !id.EndsWith("_WinterSemester")).ToList();
         Assert.EndsWith("_FinalsMode", ids[^1]);
         Assert.EndsWith("_SelectedCampusFriends", ids[^2]);
         Assert.EndsWith("_ReusableFriendInvites", ids[^3]);
@@ -186,7 +228,7 @@ public sealed class MigrationTests : IDisposable
     public void The_new_tables_keep_one_live_holder_per_name_and_one_live_change_per_session()
     {
         db.Database.Migrate();
-        var semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, CreatedAt = DateTimeOffset.UtcNow };
+        var semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, CreatedAt = DateTimeOffset.UtcNow };
         db.Add(semester);
         db.SaveChanges();
         var course = new Course { SemesterId = semester.Id, Code = "CS201", Name = "Data Structures", Type = CourseType.Core, Year = 2 };

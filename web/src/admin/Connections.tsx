@@ -133,7 +133,7 @@ function ConnectionCard({ initial }: { initial: Connection }) {
       <TextField label="Address" mono value={c.url} placeholder={TEXT[kind].url} onChange={(e) => set({ url: e.target.value })} />
       <p className="-mt-2 text-[13px] font-semibold text-muted">
         {kind === 'student-courses' ? '{studentId} becomes the student’s ID, like 24-0161. ' : ''}
-        {'{semester}'} becomes the semester’s name, like Fall 2026.
+        {'{semester}'} becomes the semester’s name, like Winter 2026.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <TextField label="Sign-in header (optional)" mono value={c.headerName} placeholder="X-Api-Key" onChange={(e) => set({ headerName: e.target.value })} />

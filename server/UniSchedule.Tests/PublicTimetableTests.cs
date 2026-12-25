@@ -27,7 +27,7 @@ public class PublicTimetableTests(ApiFactory factory) : IClassFixture<ApiFactory
         var csv = "code,name,major,type,year,section,instructor,date,days,time,room\n" +
             "PB101,Public Course,PBM,Core,1,1,Dr. A,2026-10-18,,09:45-11:15,GU1 240\n" +
             "PB101,Public Course,PBM,Core,1,2,Dr. B,,Mon,08:00-09:30,GU1 101\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2098 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2098 }))).GetProperty("id").GetInt32();
         using (var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "p.csv" } })
             Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/publish", null)).StatusCode);
@@ -43,7 +43,7 @@ public class PublicTimetableTests(ApiFactory factory) : IClassFixture<ApiFactory
         Assert.Equal(HttpStatusCode.OK, (await owner.PutAsJsonAsync("/api/admin/public-timetable", new { enabled = true })).StatusCode);
 
         var json = await Json(await anyone.GetAsync("/api/public/timetable"));
-        Assert.Equal("Fall 2098", json.GetProperty("semester").GetString());
+        Assert.Equal("Winter 2098", json.GetProperty("semester").GetString());
         var classes = json.GetProperty("classes").EnumerateArray().ToList();
         Assert.Equal(2, classes.Count);
         var dated = classes.First(c => c.GetProperty("section").GetString() == "1");

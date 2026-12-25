@@ -40,7 +40,7 @@ public class SlotsAndNotesTests(ApiFactory factory) : IClassFixture<ApiFactory>
             $"{tag}101,Notes Course,{tag}M,Core,1,1,A,2026-10-19,,08:00-09:30,R1\n" +
             $"{tag}101,Notes Course,{tag}M,Core,1,2,B,,Tue,09:45-11:15,R2\n" +
             $"{tag}201,Other Course,{tag}X,Core,1,1,C,,Wed,08:00-09:30,R3\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "n.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/publish", null)).StatusCode);

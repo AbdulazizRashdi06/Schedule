@@ -262,7 +262,7 @@ public class TeacherLinkTests
         me = await Me(c);
         Assert.Equal("linked", me.GetProperty("status").GetString());
         Assert.Equal("Karim Hadad", me.GetProperty("name").GetString());
-        Assert.Equal("Fall 2026", me.GetProperty("semester").GetProperty("name").GetString());
+        Assert.Equal("Winter 2026", me.GetProperty("semester").GetProperty("name").GetString());
         var link = Assert.Single(await Links(factory, Email("karim.hadad")));
         Assert.Equal((TeacherName.Auto, TeacherName.ByEmail), (link.State, link.How));
     }

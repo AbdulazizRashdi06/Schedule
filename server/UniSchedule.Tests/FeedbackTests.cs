@@ -89,7 +89,7 @@ public class FeedbackTests(ApiFactory factory) : IClassFixture<ApiFactory>
         var owner = await Staff("owner-feedback-by", AdminRole.Owner);
         var prompt = (await Json(await studentOwner.PostAsJsonAsync("/api/admin/feedback", new { message = "Rate us" }))).GetProperty("id").GetInt32();
         Assert.Equal(HttpStatusCode.OK, (await studentOwner.PostAsJsonAsync("/api/admin/accounts", new { username = "rsa-made-by-student", role = "rsa" })).StatusCode);
-        var sem = (await Json(await studentOwner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2071 }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await studentOwner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2071 }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent("code,name,major,type,year,section,instructor,days,time,room\nFB101,By,FBM,Core,1,1,A,Sun,08:00-09:30,R1\n"u8.ToArray()), "file", "by.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await studentOwner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
 

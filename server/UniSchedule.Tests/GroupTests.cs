@@ -40,7 +40,7 @@ public class GroupTests(ApiFactory factory) : IClassFixture<ApiFactory>
             "GA101,Weekly,GAM,Core,1,1,A,,Sun,08:00-09:30,R1\n" +
             "GA102,Dated,GAM,Core,1,1,B,2026-10-19,,11:30-13:00,R2\n" +
             "GA103,Long,GAM,Core,1,1,C,,Sun,13:15-16:30,R3\n";
-        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year }))).GetProperty("id").GetInt32();
+        var sem = (await Json(await owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year }))).GetProperty("id").GetInt32();
         using var file = new MultipartFormDataContent { { new ByteArrayContent(System.Text.Encoding.UTF8.GetBytes(csv)), "file", "g.csv" } };
         Assert.Equal(HttpStatusCode.OK, (await owner.PostAsync($"/api/admin/semesters/{sem}/upload/apply", file)).StatusCode);
         // The name's year only keeps test semesters apart; the classes are in autumn 2026, so say when its weeks are.

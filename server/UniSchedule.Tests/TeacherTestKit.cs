@@ -175,7 +175,7 @@ public static class TeacherTestKit
     /// <summary>A published current semester with one course and one weekly section per instructor given. Returns its id.</summary>
     public static Task<int> AddSemester(this IServiceProvider services, params string[] instructors) => services.Db(async db =>
     {
-        var semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, IsCurrent = true, PublishedAt = DateTimeOffset.UtcNow, Week1Start = new(2026, 9, 20), LastWeek = 18 };
+        var semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, IsCurrent = true, PublishedAt = DateTimeOffset.UtcNow, Week1Start = new(2026, 9, 20), LastWeek = 18 };
         db.Semesters.Add(semester);
         await db.SaveChangesAsync();
         db.Courses.Add(new Course { SemesterId = semester.Id, Code = "TK101", Name = "Test course", Type = CourseType.Core, Year = 1 });
@@ -362,7 +362,7 @@ sealed class TeachWorld : IDisposable
             csv.Append($"CS2201-L,Data Structures Lab,CS,Core,2,1,{PlaceholderName},{D(week, 2)},11:30-13:00,Lab L2\n");
             csv.Append($"LS1001,Academic English,,LS,,1,,{D(week, 2)},13:15-14:45,Online\n");
         }
-        Semester = (await TeacherTestKit.Json(await Owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Fall", year = 2026 }))).GetProperty("id").GetInt32();
+        Semester = (await TeacherTestKit.Json(await Owner.PostAsJsonAsync("/api/admin/semesters", new { term = "Winter", year = 2026 }))).GetProperty("id").GetInt32();
         using (var file = new MultipartFormDataContent { { new ByteArrayContent(Encoding.UTF8.GetBytes(csv.ToString())), "file", "teach.csv" } })
             await TeacherTestKit.Json(await Owner.PostAsync($"/api/admin/semesters/{Semester}/upload/apply", file));
         await TeacherTestKit.Json(await Owner.PutAsJsonAsync($"/api/admin/semesters/{Semester}/weeks", new { week1Start = FirstSunday.AddDays(-28).ToString("yyyy-MM-dd"), lastWeek = 12 }));

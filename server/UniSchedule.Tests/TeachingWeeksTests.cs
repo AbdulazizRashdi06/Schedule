@@ -27,7 +27,7 @@ public class TeachingWeeksTests
         public int Semester, Course, Section, Section2;
         public void Dispose() => Factory.Dispose();
 
-        /// <summary>Fall 2026, published, one course with the given meetings in section 1 (and an empty section 2), picked by one student.</summary>
+        /// <summary>Winter 2026, published, one course with the given meetings in section 1 (and an empty section 2), picked by one student.</summary>
         public async Task Init(params Meeting[] meetings)
         {
             await Factory.AddAdmin("weeks-owner", "weeks-password-1", AdminRole.Owner, false);
@@ -38,7 +38,7 @@ public class TeachingWeeksTests
             await Json(await Student.PostAsJsonAsync("/api/auth/verify", new { universityId = "24-9301", code }));
             using var scope = Factory.Services.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-            var semester = new Semester { Name = "Fall 2026", Term = "Fall", Year = 2026, IsCurrent = true, PublishedAt = DateTimeOffset.UtcNow };
+            var semester = new Semester { Name = "Winter 2026", Term = "Winter", Year = 2026, IsCurrent = true, PublishedAt = DateTimeOffset.UtcNow };
             var major = new Major { Code = "WK", Name = "Weeks", Family = "WK" };
             db.AddRange(semester, major); await db.SaveChangesAsync();
             Semester = semester.Id;
