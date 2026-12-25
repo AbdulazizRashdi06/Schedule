@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using UniSchedule.Api.Auth;
 using UniSchedule.Api.Data;
 using UniSchedule.Api.Planner;
 using UniSchedule.Api.Schedule;
@@ -180,18 +181,18 @@ public static class TeachNotices
     /// mid-send knows students were told. Without a crash each notice is pushed once; one whose sender died between
     /// claiming and sending goes out again after <see cref="ClaimFor"/> (the tag replaces it on the phone).
     /// A notice past its <c>ExpiresAt</c> (the class has started) is marked sent without a push; a teacher's still
-    /// shows in their inbox. Returns how many notices were pushed.
+    /// shows in their inbox. Returns how many deliveries completed.
     /// </summary>
     /// <param name="now">When the worker's round started: what expiry and <c>SentAt</c> go by.</param>
     /// <param name="clock">Read at each claim, so a claim made late in a slow round holds for all of <see cref="ClaimFor"/>.
     /// Without one, claims go by <paramref name="now"/>.</param>
-    public static async Task<int> RoundAsync(AppDb db, PushSender push, DateTimeOffset now, CancellationToken ct, TimeProvider? clock = null)
+    public static async Task<int> RoundAsync(AppDb db, PushSender push, IEmailSender email, DateTimeOffset now, CancellationToken ct, TimeProvider? clock = null)
     {
         // Stored times are UTC, and the database compares them as stored.
         now = now.ToUniversalTime();
         DateTimeOffset Current() => clock?.GetUtcNow().ToUniversalTime() ?? now;
         var waiting = await db.TeachNotices.AsNoTracking().Where(n => n.SentAt == null).OrderBy(n => n.Id).Take(RoundSize).ToListAsync(ct);
-        var pushed = 0;
+        var delivered = 0;
         foreach (var n in waiting)
         {
             // Nobody left to tell: the class has started, or the section (and so its students) is gone.
@@ -245,10 +246,14 @@ public static class TeachNotices
                     var owners = await db.Students.Where(s => s.IsOwner && db.PushSubscriptions.Any(x => x.StudentId == s.Id)).Select(s => s.Id).ToListAsync(ct);
                     if (owners.Count > 0) await push.SendAsync(db, owners, note, ct);
                     break;
+                case TeachNotice.AlertMail when n.Kind == SignInGuard.NoticeKind:
+                    // A temporary failure leaves just this claim to expire. Push and other notices still go out.
+                    if (!await email.TrySendSignInAlertAsync(n.Title, n.Body, n.CreatedAt, n.Id, ct)) continue;
+                    break;
             }
             await db.TeachNotices.Where(x => x.Id == n.Id && x.SentAt == null).ExecuteUpdateAsync(u => u.SetProperty(x => x.SentAt, now), ct);
-            pushed++;
+            delivered++;
         }
-        return pushed;
+        return delivered;
     }
 }

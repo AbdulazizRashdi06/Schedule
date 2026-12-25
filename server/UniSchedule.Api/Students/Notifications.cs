@@ -483,11 +483,12 @@ public sealed class NotificationWorker(IServiceScopeFactory scopes, PushSender p
         {
             using var scope = scopes.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDb>();
-            await TeachNotices.RoundAsync(db, push, now, stop, clock);
+            var email = scope.ServiceProvider.GetRequiredService<IEmailSender>();
+            await TeachNotices.RoundAsync(db, push, email, now, stop, clock);
         }
         catch (Exception e) when (!stop.IsCancellationRequested)
         {
-            log.LogError(e, "Teacher change notices failed");
+            log.LogError(e, "Notification delivery failed");
         }
         return last;
     }

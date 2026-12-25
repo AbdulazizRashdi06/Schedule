@@ -558,6 +558,10 @@ public static class AdminEndpoints
                     busyTeachers = busyAccounts.OrderByDescending(t => busy[t.Id]).ThenBy(t => t.Id).Select(t => new { id = t.Id, name = busyNames[t.Id], changes = busy[t.Id] }),
                     // When the pause on first-time teacher sign-ins ends (many wrong codes for addresses with no account), or null.
                     teacherSignInPaused = teacherCodes.NewPausedUntil(),
+                    signInAlerts = await db.TeachNotices.AsNoTracking()
+                        .Where(n => n.Audience == TeachNotice.Staff && n.Kind == SignInGuard.NoticeKind && n.ExpiresAt > now)
+                        .OrderByDescending(n => n.CreatedAt).Take(3)
+                        .Select(n => new { n.Title, n.Body, n.CreatedAt }).ToListAsync(ct),
                 },
                 recentUploads = uploads.Select(u => new { at = u.At, u.FileName, by = OwnerEndpoints.ShownActor(u.By, isOwner), u.Added, u.Updated, u.Removed }),
             });

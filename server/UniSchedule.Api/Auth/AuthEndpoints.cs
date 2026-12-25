@@ -15,12 +15,12 @@ public static class AuthEndpoints
     /// <summary>Per IP, lower than the student cap: each request sends mail to a guessable staff mailbox.</summary>
     public const string TeacherRequestCodeLimit = "auth-teacher-request-code";
 
-    public record RequestCodeBody(string? UniversityId);
+    public record RequestCodeBody(string? UniversityId, string? Captcha = null);
     /// <param name="Endpoint">This device's notification endpoint, if it has one: it belongs to whoever just signed in.</param>
-    public record VerifyBody(string? UniversityId, string? Code, string? Endpoint = null);
-    public record TeacherRequestCodeBody(string? Email);
-    public record TeacherVerifyBody(string? Email, string? Code, string? Endpoint = null);
-    public record AdminLoginBody(string? Username, string? Password);
+    public record VerifyBody(string? UniversityId, string? Code, string? Endpoint = null, string? Captcha = null);
+    public record TeacherRequestCodeBody(string? Email, string? Captcha = null);
+    public record TeacherVerifyBody(string? Email, string? Code, string? Endpoint = null, string? Captcha = null);
+    public record AdminLoginBody(string? Username, string? Password, string? Captcha = null);
     public record ChangePasswordBody(string? CurrentPassword, string? NewPassword);
     public record LogoutBody(string? Endpoint);
 
@@ -88,12 +88,14 @@ public static class AuthEndpoints
         // Every sign-in body is a few short fields: a bigger one is refused before it's read.
         var auth = api.MapGroup("/auth").WithMetadata(new RequestSizeLimitAttribute(MaxAuthBody));
 
-        auth.MapPost("/request-code", async (RequestCodeBody body, AppDb db, IEmailSender email, TimeProvider clock, IConfiguration config, HttpContext http, CancellationToken ct) =>
+        auth.MapPost("/request-code", async (RequestCodeBody body, AppDb db, IEmailSender email, TimeProvider clock, IConfiguration config, HttpContext http, SignInGuard guard, CancellationToken ct) =>
         {
             var id = StudentIds.Normalize(body.UniversityId);
             if (id is null) return Errors.BadRequest("Enter your university ID like 24-0161.");
 
-            var (login, code, error) = await CodeSignIn.RequestAsync(db, http, clock, id, "ID", SignInCookies.IsTrustedDevice(http, id), ct);
+            var trusted = SignInCookies.IsTrustedDevice(http, id);
+            if (await guard.CheckAsync(http, SignInArea.Student, id, trusted, body.Captcha) is { } check) return check;
+            var (login, code, error) = await CodeSignIn.RequestAsync(db, http, clock, id, "ID", trusted, ct);
             if (error is not null) return error;
             var address = StudentIds.EmailFor(id);
             try
@@ -108,6 +110,7 @@ public static class AuthEndpoints
             }
             // The new code replaces this browser's earlier ones (they still count towards the limits).
             await CodeSignIn.RetireOthersAsync(db, login!, id, login!.CreatedAt);
+            await guard.RecordAsync(SignInEvent.CodeSent, login.ClientHash);
 
             // Test mode (Auth:TestMode) shows the code in the app while real email isn't set up.
             // Never for owners (their accounts can see every student), batch reps (they publish onto other students'
@@ -119,7 +122,7 @@ public static class AuthEndpoints
             return Results.Ok(new { email = address, resendAfterSeconds = (int)LoginCodes.ResendAfter.TotalSeconds, testCode = showCode ? code : null });
         }).RequireRateLimiting(RequestCodeLimit);
 
-        auth.MapPost("/verify", async (VerifyBody body, AppDb db, TimeProvider clock, HttpContext http, IConfiguration config, WrongCodeLimiter wrongCodes, CancellationToken ct) =>
+        auth.MapPost("/verify", async (VerifyBody body, AppDb db, TimeProvider clock, HttpContext http, IConfiguration config, WrongCodeLimiter wrongCodes, SignInGuard guard, CancellationToken ct) =>
         {
             var id = StudentIds.Normalize(body.UniversityId);
             var code = body.Code?.Trim();
@@ -129,8 +132,10 @@ public static class AuthEndpoints
             if (!trusted && wrongCodes.IsBlocked(http))
                 return Errors.TooMany("Too many wrong codes from this network. Try again in an hour, or sign in on a device you've used before.");
 
+            if (await guard.CheckAsync(http, SignInArea.Student, id, trusted, body.Captcha) is { } check) return check;
             var (error, wrongCode) = await CodeSignIn.VerifyAsync(db, http, clock, id, code, "ID", LoginCodes.MaxAttempts, trusted, ct);
             if (wrongCode && !trusted) wrongCodes.Record(http);
+            if (wrongCode) await guard.RecordAsync(SignInEvent.Wrong);
             if (error is not null) return error;
 
             var now = clock.GetUtcNow();
@@ -151,11 +156,12 @@ public static class AuthEndpoints
 
             await Session.SignInStudentAsync(http, student, now);
             SignInCookies.RememberDevice(http, id);
+            await guard.RecordAsync(SignInEvent.Success);
             return Results.Ok(new { isNew });
         }).RequireRateLimiting(VerifyLimit);
 
         // ---- Teachers: a code to a staff address (@gutech.edu.om exactly). The answer never holds the code, in any mode. ----
-        auth.MapPost("/teacher/request-code", async (TeacherRequestCodeBody body, AppDb db, IEmailSender sender, TimeProvider clock, HttpContext http, TeacherCodeLimiter limiter, CancellationToken ct) =>
+        auth.MapPost("/teacher/request-code", async (TeacherRequestCodeBody body, AppDb db, IEmailSender sender, TimeProvider clock, HttpContext http, TeacherCodeLimiter limiter, SignInGuard guard, CancellationToken ct) =>
         {
             var email = TeacherEmails.Normalize(body.Email);
             if (email is null)
@@ -164,6 +170,7 @@ public static class AuthEndpoints
                     : "Enter your GUtech staff email, like firstname.lastname@gutech.edu.om.");
 
             var trusted = SignInCookies.IsTrustedDevice(http, email) && !limiter.TrustSpent(email);
+            if (await guard.CheckAsync(http, SignInArea.Teacher, email, trusted, body.Captcha) is { } check) return check;
             var (login, code, error) = await CodeSignIn.RequestAsync(db, http, clock, email, "email", trusted, ct);
             if (error is not null) return error;
             // Known, unknown and blocked addresses get the same answer, so nobody can test which staff addresses were
@@ -187,10 +194,11 @@ public static class AuthEndpoints
                 return Errors.Unavailable("We couldn't send the email just now. Try again in a minute.");
             }
             await CodeSignIn.RetireOthersAsync(db, login!, email, login!.CreatedAt);
+            await guard.RecordAsync(SignInEvent.CodeSent, login.ClientHash);
             return Results.Ok(new { email, resendAfterSeconds = (int)LoginCodes.ResendAfter.TotalSeconds });
         }).RequireRateLimiting(TeacherRequestCodeLimit);
 
-        auth.MapPost("/teacher/verify", async (TeacherVerifyBody body, AppDb db, TimeProvider clock, HttpContext http, TeacherCodeLimiter limiter, CancellationToken ct) =>
+        auth.MapPost("/teacher/verify", async (TeacherVerifyBody body, AppDb db, TimeProvider clock, HttpContext http, TeacherCodeLimiter limiter, SignInGuard guard, CancellationToken ct) =>
         {
             var email = TeacherEmails.Normalize(body.Email);
             var code = body.Code?.Trim();
@@ -211,6 +219,11 @@ public static class AuthEndpoints
             bool wrongCode;
             try
             {
+                if (await guard.CheckAsync(http, SignInArea.Teacher, email, slot.Trusted, body.Captcha) is { } check)
+                {
+                    limiter.Release(slot);
+                    return check;
+                }
                 (error, wrongCode) = await CodeSignIn.VerifyAsync(db, http, clock, email, code, "email", CodeSignIn.EmailMaxAttempts, slot.Trusted, ct);
             }
             catch
@@ -232,6 +245,7 @@ public static class AuthEndpoints
                 });
                 await db.SaveChangesAsync(CancellationToken.None);
             }
+            if (wrongCode) await guard.RecordAsync(SignInEvent.Wrong);
             if (error is not null) return error;
             // The block is checked and the account found or made in one transaction. Opened before either is read, it
             // takes the database's write lock, as a removal does: a removal is wholly before this or wholly after it,
@@ -274,11 +288,12 @@ public static class AuthEndpoints
 
             await Session.SignInTeacherAsync(http, teacher, now);
             SignInCookies.RememberDevice(http, email);
+            await guard.RecordAsync(SignInEvent.Success);
             var names = await db.TeacherNames.Where(n => n.TeacherId == teacher.Id).ToListAsync(ct);
             return Results.Ok(new { isNew, status = TeacherNames.Status(teacher, names) });
         }).RequireRateLimiting(VerifyLimit);
 
-        auth.MapPost("/admin-login", async (AdminLoginBody body, AppDb db, TimeProvider clock, HttpContext http, AdminLoginTries tries, CancellationToken ct) =>
+        auth.MapPost("/admin-login", async (AdminLoginBody body, AppDb db, TimeProvider clock, HttpContext http, AdminLoginTries tries, SignInGuard guard, CancellationToken ct) =>
         {
             // Refused before anything is stored or hashed, so huge made-up usernames can't fill memory.
             if (body.Username?.Length > MaxUsernameLength || body.Password?.Length > MaxPasswordLength)
@@ -290,6 +305,7 @@ public static class AuthEndpoints
             // A browser that has signed in to this account before is counted on its own, not by address, so someone on
             // the same network (all of campus Wi-Fi shares one IP) can't lock the owner out of it.
             var trusted = SignInCookies.IsTrustedDevice(http, AdminDeviceKey(username));
+            if (await guard.CheckAsync(http, SignInArea.Dashboard, username, trusted, body.Captcha) is { } check) return check;
             // The try is taken before the slow password check, so tries sent together can't all slip past the limit.
             var client = trusted ? $"{username}|trusted" : $"{username}|{ClientAddress.Key(http)}";
             if (!tries.PerClient.TryAdd(client, now)) return Errors.TooMany(TooManyPasswords);
@@ -306,6 +322,7 @@ public static class AuthEndpoints
             {
                 // Wrong tries while the lock is on aren't counted.
                 if (locked) return Errors.TooMany(TooManyPasswordsAccount);
+                await guard.RecordAsync(SignInEvent.Wrong);
                 if (user is null)
                 {
                     tries.UnknownAccounts.TryAdd(username, now);
@@ -334,6 +351,7 @@ public static class AuthEndpoints
             await db.SaveChangesAsync(ct);
             await Session.SignInAdminAsync(http, user);
             SignInCookies.RememberDevice(http, AdminDeviceKey(username));
+            await guard.RecordAsync(SignInEvent.Success);
             return Results.Ok(new { mustChangePassword = user.MustChangePassword });
         }).RequireRateLimiting(VerifyLimit);
 

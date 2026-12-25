@@ -139,15 +139,15 @@ public class TeacherCodeLimiterTests
     public async Task Wrong_codes_sent_together_through_the_sign_in_stop_at_the_caps()
     {
         using var w = await TeachWorld.Create(seed: false);
-        // 36 made-up addresses, each with a code waiting, all guessed at the same moment from one network.
-        var browser = w.Browser("203.0.113.77");
+        // Isolate the hard network cap. One browser across many accounts can hit the CAPTCHA first.
         var emails = Enumerable.Range(0, 36).Select(i => $"made.up{i}@gutech.edu.om").ToList();
-        foreach (var email in emails) await TeacherTestKit.RequestTeacherCode(browser, w.Emails, email);
+        var browsers = emails.ToDictionary(email => email, _ => w.Browser("203.0.113.77"));
+        foreach (var email in emails) await TeacherTestKit.RequestTeacherCode(browsers[email], w.Emails, email);
         using var go = new ManualResetEventSlim();
         var tries = emails.Select(email => Task.Run(async () =>
         {
             go.Wait();
-            return await TeacherTestKit.VerifyTeacher(browser, email, TeacherTestKit.WrongFor(w.Emails.CodeFor(email)));
+            return await TeacherTestKit.VerifyTeacher(browsers[email], email, TeacherTestKit.WrongFor(w.Emails.CodeFor(email)));
         })).ToList();
         go.Set();
         var answers = await Task.WhenAll(tries);
@@ -156,7 +156,7 @@ public class TeacherCodeLimiterTests
         Assert.Equal(6, answers.Count(r => r.StatusCode == HttpStatusCode.TooManyRequests));
         Assert.Equal(30, await w.Db(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.SumAsync(db.LoginCodes, c => c.Attempts)));
         // The right code from that network is refused too, until the hour has passed.
-        Assert.Equal(HttpStatusCode.TooManyRequests, (await TeacherTestKit.VerifyTeacher(browser, emails[0], w.Emails.CodeFor(emails[0]))).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await TeacherTestKit.VerifyTeacher(browsers[emails[0]], emails[0], w.Emails.CodeFor(emails[0]))).StatusCode);
         Assert.Equal(0, await w.Db(db => Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.CountAsync(db.Teachers)));
     }
 }

@@ -1,4 +1,5 @@
 import { viewAs } from './viewAs'
+import type { Challenge } from 'altcha/types'
 
 /** Errors the server sends as { error: "…" } are meant to be shown as-is. */
 export class ApiError extends Error {
@@ -40,6 +41,17 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     /* not JSON */
   }
   if (!res.ok) {
+    // Only sign-in can ask for a CAPTCHA. Load it on demand and retry this exact request once.
+    const challenge = (data as { captcha?: Challenge } | null)?.captcha
+    if (res.status === 403 && method === 'POST' && url.startsWith('/auth/') && challenge?.parameters && challenge.signature &&
+        body && typeof body === 'object' && !(body instanceof FormData)) {
+      if ('captcha' in body) throw new ApiError(403, 'The security check didn’t go through. Please try again.')
+      const { checkSignIn } = await import('../components/SignInCheck').catch(() => {
+        throw new ApiError(0, 'Couldn’t load the security check. Refresh the page and try again.')
+      })
+      const captcha = await checkSignIn(challenge)
+      return request<T>(method, url, { ...body, captcha })
+    }
     const msg = (data as { error?: string } | undefined)?.error
     if (res.status === 401 && !msg) throw new ApiError(401, 'Please sign in again.')
     if (res.status === 403 && !msg) throw new ApiError(403, "You don't have access to that.")

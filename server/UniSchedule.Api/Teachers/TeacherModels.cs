@@ -198,11 +198,11 @@ public class ClassChange
 /// <summary>The outbox for notifications about teacher changes, and the teacher's in-app inbox.</summary>
 public class TeachNotice
 {
-    public const string Students = "students", ToTeacher = "teacher", Staff = "staff";
+    public const string Students = "students", ToTeacher = "teacher", Staff = "staff", AlertMail = "alert-mail";
 
     public int Id { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    /// <summary>students (everyone who picked <see cref="SectionId"/>), teacher (<see cref="TeacherId"/>) or staff (student owners).</summary>
+    /// <summary>Students of a section, one teacher, staff devices or the configured sign-in alert mailbox.</summary>
     public string Audience { get; set; } = "";
     public int? SectionId { get; set; }
     public int? TeacherId { get; set; }

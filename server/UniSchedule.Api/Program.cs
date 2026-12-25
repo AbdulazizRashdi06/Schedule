@@ -71,6 +71,7 @@ builder.Services.AddAuthorizationBuilder()
     .AddPolicy(Session.StaffPolicy, p => p.RequireClaim(Session.RoleClaim, "owner", "rsa").RequireAssertion(c => !c.User.HasClaim(x => x.Type == Session.MustChangeClaim)))
     .AddPolicy(Session.OwnerPolicy, p => p.RequireClaim(Session.RoleClaim, "owner").RequireAssertion(c => !c.User.HasClaim(x => x.Type == Session.MustChangeClaim)));
 
+SignInGuard.Register(builder.Services);
 builder.Services.AddSingleton<WrongCodeLimiter>();
 builder.Services.AddSingleton<TeacherCodeLimiter>();
 builder.Services.AddSingleton<AuthEndpoints.AdminLoginTries>();
