@@ -89,6 +89,16 @@ HEALTH=1
 if [ "$STARTED" = yes ]; then HEALTH=0; healthy || HEALTH=$?; fi
 if [ "$HEALTH" -eq 0 ]; then
   echo "Healthy."
+  # Verify the running container without printing the recipient, the API key or the sender.
+  if "${DC[@]}" exec -T uni-schedule sh -c '
+    test "$Email__SignInAlertStudentId" = "24-0161" &&
+    test "$(printf %s "$Email__Provider" | tr A-Z a-z)" = resend &&
+    test -n "$Email__ResendApiKey" && test -n "$Email__From"
+  '; then
+    echo "Sign-in email alerts configured for the default recipient through Resend."
+  else
+    echo "Sign-in email alerts use a custom recipient or are not fully enabled. Check the server settings." >&2
+  fi
   # Only now drop untagged images; uni-schedule:previous stays for the next rollback.
   docker image prune -f >/dev/null
   exit 0

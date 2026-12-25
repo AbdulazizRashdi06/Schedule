@@ -18,6 +18,8 @@ services:
       Email__Provider: ${EMAIL_PROVIDER:-log}
       Email__ResendApiKey: ${RESEND_API_KEY:-}
       Email__From: ${EMAIL_FROM:-}
+      # Use Classy's designated security mailbox. An explicitly empty setting disables mail.
+      Email__SignInAlertStudentId: "${Email__SignInAlertStudentId-24-0161}"
       # true shows the code in the app (never for owners) while real email isn't set up.
       Auth__TestMode: ${AUTH_TEST_MODE:-false}
       # Comma-separated student IDs that are always owners, e.g. 22-0001,23-0042.

@@ -26,7 +26,7 @@ Run everything below **from the laptop**: the SSH key (`~/.ssh/zarqa_vps`) is on
    | `AUTH_TEST_MODE` | `true` shows the sign-in code in the app (never for owners) until email works |
    | `EMAIL_PROVIDER` | `log` (codes in the logs) or `resend` |
    | `RESEND_API_KEY`, `EMAIL_FROM` | For `resend`; the sender's domain must be verified in Resend |
-   | `Email__SignInAlertStudentId` | One university ID for high-confidence sign-in alerts. Resend uses the same verified sender as sign-in codes. An empty value disables email alerts while dashboard and push alerts continue. |
+   | `Email__SignInAlertStudentId` | One university ID for high-confidence sign-in alerts. Compose defaults to `24-0161`. Set a different ID to override it, or set an empty value to keep only dashboard and push alerts. Resend uses the same verified sender as sign-in codes. |
 
    Every line of `deploy/.env` reaches the app, so any setting in [README.md](../README.md#configuration) can also go there, written `Section__Key=value`. `.env.example` lists the useful ones, commented out with their defaults:
 

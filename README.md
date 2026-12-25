@@ -84,7 +84,7 @@ The self-hosted ALTCHA checkbox loads only when requested. Its proof of work slo
 | `Auth__TestMode` | `false` (`true` in Development) | show sign-in codes in the app, never for owners |
 | `Email__Provider` | `log` | `log` or `resend` |
 | `Email__ResendApiKey`, `Email__From` | | for Resend |
-| `Email__SignInAlertStudentId` | unset | single university ID for sign-in alerts. Set in the server environment. No change to account roles or push subscriptions. |
+| `Email__SignInAlertStudentId` | unset locally, [deployment default](deploy/README.md) in Compose | University ID for sign-in alerts. The server environment can override it. No change to account roles or push subscriptions. |
 | `RateLimits__RequestCode`, `RateLimits__Verify`, `RateLimits__PublicTimetable` | 1000, 2000, 600 | per IP per 5 minutes: a flood guard, since campus Wi-Fi shares one IP (each ID has its own tighter limits) |
 | `RateLimits__WrongCodesPerHour` | 300 | wrong sign-in codes per IP per rolling hour, across all IDs |
 | `RateLimits__TeacherRequestCode` | 60 | teacher sign-in code requests per IP per 5 minutes (each one sends mail to a staff mailbox) |
