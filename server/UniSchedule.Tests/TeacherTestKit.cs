@@ -19,6 +19,13 @@ public sealed class CapturingEmailSender : IEmailSender
 {
     readonly Lock gate = new();
     readonly List<(string Email, string? Code)> sent = [];
+    public List<(int NoticeId, string Title, string Body)> SignInAlerts { get; } = [];
+
+    public Task<bool> TrySendSignInAlertAsync(string title, string summary, DateTimeOffset at, int noticeId, CancellationToken ct)
+    {
+        lock (gate) SignInAlerts.Add((noticeId, title, summary));
+        return Task.FromResult(true);
+    }
 
     public Task SendSignInCodeAsync(string email, string code, CancellationToken ct)
     {

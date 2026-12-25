@@ -2,13 +2,15 @@ using System.Security.Cryptography;
 using Altcha;
 using Altcha.AspNetCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using UniSchedule.Api.Data;
 using UniSchedule.Api.Teachers;
 
 namespace UniSchedule.Api.Auth;
 
 /// <summary>One per request. Never replaces a rate limit, a password check or an emailed code.</summary>
-internal sealed class SignInGuard(SignInActivity activity, IAltchaService captcha, AppDb db, ILogger<SignInGuard> logger)
+internal sealed class SignInGuard(SignInActivity activity, IAltchaService captcha, AppDb db,
+    IOptions<EmailOptions> email, ILogger<SignInGuard> logger)
 {
     public const string NoticeKind = "mass-sign-in";
     static readonly object Binding = new();
@@ -73,11 +75,14 @@ internal sealed class SignInGuard(SignInActivity activity, IAltchaService captch
         {
             if (await db.TeachNotices.AnyAsync(n => n.Kind == NoticeKind && n.Tag == tag && n.ExpiresAt > alert.At,
                     CancellationToken.None)) return;
-            db.TeachNotices.Add(new TeachNotice
+            TeachNotice Notice(string audience) => new()
             {
-                Audience = TeachNotice.Staff, Kind = NoticeKind, Tag = tag, CreatedAt = alert.At,
+                Audience = audience, Kind = NoticeKind, Tag = tag, CreatedAt = alert.At,
                 ExpiresAt = alert.At + SignInActivity.Cooldown, Title = alert.Title, Body = alert.Body, Url = "/admin",
-            });
+            };
+            // Queue both in one transaction with independent delivery claims. No network I/O on sign-in.
+            db.TeachNotices.Add(Notice(TeachNotice.Staff));
+            if (email.Value.SignInAlertAddress is not null) db.TeachNotices.Add(Notice(TeachNotice.AlertMail));
             await db.SaveChangesAsync(CancellationToken.None);
         }
         catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)

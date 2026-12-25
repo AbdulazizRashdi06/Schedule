@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using UniSchedule.Api.Auth;
 using UniSchedule.Api.Data;
 using UniSchedule.Api.Students;
@@ -56,7 +58,7 @@ public class TeachNoticeTests
     static List<string> Pushed(TeachWorld w) => w.Pushes.Sent.Select(u => u[(u.LastIndexOf('/') + 1)..]).ToList();
 
     /// <summary>One round of the outbox at the clock's time. Returns how many notices it pushed.</summary>
-    static Task<int> Send(TeachWorld w) => w.Db(db => TeachNotices.RoundAsync(db, w.Services.GetRequiredService<PushSender>(), w.Time.GetUtcNow(), default));
+    static Task<int> Send(TeachWorld w) => w.Db(db => TeachNotices.RoundAsync(db, w.Services.GetRequiredService<PushSender>(), w.Emails, w.Time.GetUtcNow(), default));
 
     static NotificationWorker Worker(TeachWorld w) => new(w.Services.GetRequiredService<IServiceScopeFactory>(), w.Services.GetRequiredService<PushSender>(),
         w.Time, NullLogger<NotificationWorker>.Instance);
@@ -289,9 +291,9 @@ public class TeachNoticeTests
     }
 
     [Fact]
-    public async Task A_sign_in_burst_alerts_only_owners_devices_and_the_staff_dashboard_once()
+    public async Task A_sign_in_burst_alerts_the_configured_mailbox_owners_devices_and_the_staff_dashboard_once()
     {
-        using var w = await TeachWorld.Create();
+        using var w = await TeachWorld.Create(configure: b => b.UseSetting("Email:SignInAlertStudentId", ApiFactory.OwnerId));
         await On(await w.SignInStudentOwner(), "/me", "owner");
         await On(w.Students[0], "/me", "student");
         await On(w.Teacher1, "/teach", "teacher");
@@ -315,8 +317,11 @@ public class TeachNoticeTests
         Assert.DoesNotContain(id, notice.Body);
         Assert.DoesNotContain(network, notice.Body);
         Assert.DoesNotContain(browser, notice.Body);
-        Assert.Equal(1, await Send(w));
+        var queued = Assert.Single(await w.Notices(TeachNotice.AlertMail));
+        Assert.Empty(w.Emails.SignInAlerts);
+        await Worker(w).RoundAsync(w.Time.GetUtcNow(), w.Time.GetUtcNow(), default);
         Assert.Equal(0, await Send(w));
+        Assert.Equal((queued.Id, notice.Title, notice.Body), Assert.Single(w.Emails.SignInAlerts));
         Assert.Equal(["owner"], Pushed(w));
 
         async Task<JsonElement> Alerts(HttpClient staff) =>
@@ -328,6 +333,54 @@ public class TeachNoticeTests
         Assert.Equal(HttpStatusCode.Forbidden, (await w.Students[0].GetAsync("/api/admin/stats")).StatusCode);
         w.Time.Advance(TimeSpan.FromHours(1));
         Assert.Empty((await Alerts(w.Owner)).EnumerateArray());
+    }
+
+    sealed class RetryMail : HttpMessageHandler
+    {
+        public readonly List<(string Key, JsonElement Mail)> Requests = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Requests.Add((request.Headers.GetValues("Idempotency-Key").Single(), await request.Content!.ReadFromJsonAsync<JsonElement>(ct)));
+            return new HttpResponseMessage(Requests.Count == 1 ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task A_mail_outage_retries_only_the_unexpired_email_with_the_same_key_and_one_recipient()
+    {
+        using var w = await TeachWorld.Create(seed: false);
+        var http = new RetryMail();
+        using var client = new HttpClient(http);
+        var settings = new EmailOptions { SignInAlertStudentId = "22-0001", From = "alerts@example.org", ResendApiKey = "test" };
+        var sender = new ResendEmailSender(client, Options.Create(settings), NullLogger<ResendEmailSender>.Instance);
+        var now = w.Time.GetUtcNow();
+        TeachNotice Notice(string audience) => new()
+        {
+            Audience = audience, Kind = SignInGuard.NoticeKind, CreatedAt = now, ExpiresAt = now.AddHours(1),
+            Title = "Unusual student sign-in activity", Body = "15 failed sign-ins across 5 different accounts.",
+        };
+        await w.Db(async db =>
+        {
+            var expired = Notice(TeachNotice.AlertMail);
+            expired.ExpiresAt = now;
+            db.TeachNotices.AddRange(Notice(TeachNotice.AlertMail), Notice(TeachNotice.Staff), expired);
+            await db.SaveChangesAsync();
+        });
+        Task<int> Deliver() => w.Db(db => TeachNotices.RoundAsync(db, w.Services.GetRequiredService<PushSender>(), sender, w.Time.GetUtcNow(), default));
+        Assert.Equal(1, await Deliver()); // The staff push completes independently of the refused email.
+        Assert.NotNull(Assert.Single(await w.Notices(TeachNotice.Staff)).SentAt);
+        Assert.Equal(0, await Deliver());
+        var first = Assert.Single(http.Requests);
+        Assert.Equal(StudentIds.EmailFor(ApiFactory.OwnerId), Assert.Single(first.Mail.GetProperty("to").EnumerateArray()).GetString());
+        Assert.Contains("15 failed sign-ins", first.Mail.GetProperty("text").GetString());
+        Assert.Contains("Oman time", first.Mail.GetProperty("html").GetString());
+        Assert.Contains("https://classy.om/admin", first.Mail.GetProperty("html").GetString());
+        w.Time.Advance(TeachNotices.ClaimFor.Add(TimeSpan.FromSeconds(1)));
+        Assert.Equal(1, await Deliver());
+        Assert.Equal(0, await Deliver());
+        Assert.Equal(2, http.Requests.Count);
+        Assert.Equal(first.Key, http.Requests[1].Key);
+        Assert.Equal(first.Mail.GetRawText(), http.Requests[1].Mail.GetRawText());
     }
 
     [Fact]
@@ -665,7 +718,7 @@ public class TeachNoticeTests
         // The worker's round started three minutes ago and only now gets to the notices.
         var started = w.Time.GetUtcNow();
         w.Time.Advance(TimeSpan.FromMinutes(3));
-        Task<int> Late() => w.Db(db => TeachNotices.RoundAsync(db, w.Services.GetRequiredService<PushSender>(), started, default, w.Time));
+        Task<int> Late() => w.Db(db => TeachNotices.RoundAsync(db, w.Services.GetRequiredService<PushSender>(), w.Emails, started, default, w.Time));
         Assert.Equal(1, await Late());
         Assert.Equal(w.Time.GetUtcNow(), Assert.Single(await w.Notices(TeachNotice.Students)).ClaimedAt);
 
@@ -703,7 +756,7 @@ public class TeachNoticeTests
         await w.Teacher2.Made(Cancel(s.Cs2, w.Date(0, 2)));
         var pushes = new DeadDevice(w);
         var sender = new PushSender(pushes, w.Services.GetRequiredService<Microsoft.Extensions.Configuration.IConfiguration>(), NullLogger<PushSender>.Instance);
-        Task<int> Round() => w.Db(db => TeachNotices.RoundAsync(db, sender, w.Time.GetUtcNow(), default));
+        Task<int> Round() => w.Db(db => TeachNotices.RoundAsync(db, sender, w.Emails, w.Time.GetUtcNow(), default));
 
         Assert.Equal(1, await Round());
         Assert.NotNull(Assert.Single(await w.Notices(TeachNotice.Students)).SentAt);

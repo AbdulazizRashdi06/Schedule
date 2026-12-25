@@ -70,7 +70,8 @@ Classy checks student, teacher and dashboard sign-ins separately over a rolling 
 
 - One unfamiliar browser must fail at least 15 checks across five or more accounts with at least 90% failures, or request codes for 40 different accounts without a successful sign-in.
 - A network with at least 95% failures can also raise an alert after 60 failures across 15 accounts. The teacher threshold is 25 across eight because its existing hourly limit is lower. Even then, only a browser that failed at least four times across two accounts with no successes sees a check.
-- The dashboard shows aggregate alerts in **Needs attention** for an hour. Owners with push enabled on a student account get a notification. Each sign-in area sends at most one such alert per hour. No IDs, emails, IP addresses, passwords or codes appear in these alerts.
+- The dashboard shows aggregate alerts in **Needs attention** for an hour. Owners with push enabled on a student account get a notification. Each sign-in area sends at most one such alert per hour. No student IDs, email addresses, IP addresses, passwords or codes appear in the alert content.
+- With Resend enabled, Classy can also email one designated university mailbox. The same alert includes the time in Oman and a link to the dashboard. The notification worker delivers email separately from sign-in and push. It retries failed deliveries while the alert is active, using a stable Resend idempotency key to prevent duplicates.
 
 The self-hosted ALTCHA checkbox loads only when requested. Its proof of work slows automation. The server checks the proof once for the same browser, network, action and account within two minutes. The normal sign-in code or password and all existing limits still apply. No external CAPTCHA keys or database migration are needed. The short activity histories and challenge keys live in memory on the single server and reset on restart.
 
@@ -83,6 +84,7 @@ The self-hosted ALTCHA checkbox loads only when requested. Its proof of work slo
 | `Auth__TestMode` | `false` (`true` in Development) | show sign-in codes in the app, never for owners |
 | `Email__Provider` | `log` | `log` or `resend` |
 | `Email__ResendApiKey`, `Email__From` | | for Resend |
+| `Email__SignInAlertStudentId` | unset | single university ID for sign-in alerts. Set in the server environment. No change to account roles or push subscriptions. |
 | `RateLimits__RequestCode`, `RateLimits__Verify`, `RateLimits__PublicTimetable` | 1000, 2000, 600 | per IP per 5 minutes: a flood guard, since campus Wi-Fi shares one IP (each ID has its own tighter limits) |
 | `RateLimits__WrongCodesPerHour` | 300 | wrong sign-in codes per IP per rolling hour, across all IDs |
 | `RateLimits__TeacherRequestCode` | 60 | teacher sign-in code requests per IP per 5 minutes (each one sends mail to a staff mailbox) |
