@@ -4,6 +4,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using UniSchedule.Api.Auth;
 using UniSchedule.Api.Data;
 using UniSchedule.Api.Students;
 using UniSchedule.Api.Teachers;
@@ -285,6 +286,48 @@ public class TeachNoticeTests
         await Send(w);
         Assert.Equal(["t1", "t1", "t2"], Pushed(w).Order());
         Assert.Equal("undone", Assert.Single((await Json(await w.Teacher2.GetAsync("/api/teach/me"))).GetProperty("notices").EnumerateArray()).GetProperty("kind").GetString());
+    }
+
+    [Fact]
+    public async Task A_sign_in_burst_alerts_only_owners_devices_and_the_staff_dashboard_once()
+    {
+        using var w = await TeachWorld.Create();
+        await On(await w.SignInStudentOwner(), "/me", "owner");
+        await On(w.Students[0], "/me", "student");
+        await On(w.Teacher1, "/teach", "teacher");
+        const string id = "25-7234", network = "203.0.113.72";
+        var client = w.Browser(network);
+        var sent = await Json(await client.PostAsJsonAsync("/api/auth/request-code", new { universityId = id }));
+        var code = sent.GetProperty("testCode").GetString()!;
+        var browser = await w.Db(db => db.LoginCodes.Where(c => c.UniversityId == id).Select(c => c.ClientHash).SingleAsync());
+
+        // Seed synthetic history in memory. Only the event that reaches the threshold goes through sign-in.
+        var activity = w.Services.GetRequiredService<SignInActivity>();
+        for (var i = 0; i < 14; i++)
+            activity.Record(new(SignInArea.Student, browser, network, $"account-{i % 4}"), SignInEvent.Wrong);
+        Assert.Empty(await w.Notices(TeachNotice.Staff));
+        var wrong = await client.PostAsJsonAsync("/api/auth/verify", new { universityId = id, code = WrongFor(code) });
+        Assert.Equal(HttpStatusCode.BadRequest, wrong.StatusCode);
+        var notice = Assert.Single(await w.Notices(TeachNotice.Staff));
+        Assert.Equal(SignInGuard.NoticeKind, notice.Kind);
+        Assert.Contains("15 failed sign-ins across 5", notice.Body);
+        Assert.Equal("/admin", notice.Url);
+        Assert.DoesNotContain(id, notice.Body);
+        Assert.DoesNotContain(network, notice.Body);
+        Assert.DoesNotContain(browser, notice.Body);
+        Assert.Equal(1, await Send(w));
+        Assert.Equal(0, await Send(w));
+        Assert.Equal(["owner"], Pushed(w));
+
+        async Task<JsonElement> Alerts(HttpClient staff) =>
+            (await Json(await staff.GetAsync("/api/admin/stats"))).GetProperty("attention").GetProperty("signInAlerts");
+        var alert = Assert.Single((await Alerts(w.Owner)).EnumerateArray());
+        Assert.Equal(notice.Body, alert.GetProperty("body").GetString());
+        Assert.Equal(3, alert.EnumerateObject().Count());
+        Assert.Single((await Alerts(w.Rsa)).EnumerateArray());
+        Assert.Equal(HttpStatusCode.Forbidden, (await w.Students[0].GetAsync("/api/admin/stats")).StatusCode);
+        w.Time.Advance(TimeSpan.FromHours(1));
+        Assert.Empty((await Alerts(w.Owner)).EnumerateArray());
     }
 
     [Fact]

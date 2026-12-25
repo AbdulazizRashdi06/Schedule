@@ -26,11 +26,13 @@ interface Stats {
     busyTeachers?: { id: number; name: string; changes: number }[]
     /** When the pause on first-time teacher sign-ins ends (many wrong codes), or null. */
     teacherSignInPaused?: string | null
+    signInAlerts?: { title: string; body: string; createdAt: string }[]
   }
   recentUploads: { at: string; fileName: string; by: string; added: number; updated: number; removed: number }[]
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+const omanTime = (at: string) => new Date(at).toLocaleTimeString('en-GB', { timeZone: 'Asia/Muscat', hour: '2-digit', minute: '2-digit' })
 
 export default function AdminHome() {
   const { semester, isOwner } = useAdmin()
@@ -85,7 +87,13 @@ export default function AdminHome() {
     { value: stats.sectionEditsThisWeek, label: 'section edits this week' },
   ]
   const { removed, noRoom, stuckInSetup, reportedNotes = [], teachersWaiting = 0, busyTeachers = [], teacherSignInPaused } = stats.attention
-  const attention: { to?: string; title: string; sub: string; action: string }[] = [
+  const attention: { to?: string; title: string; sub: string; action: string; at?: string }[] = [
+    ...(stats.attention.signInAlerts ?? []).map((alert) => ({
+      title: alert.title,
+      sub: alert.body,
+      at: alert.createdAt,
+      action: '',
+    })),
     ...(teachersWaiting > 0
       ? [{ to: '/admin/teachers', title: `${plural(teachersWaiting, 'teacher')} waiting for approval`, sub: 'They picked a timetable name their email didn’t match', action: 'Review' }]
       : []),
@@ -98,7 +106,7 @@ export default function AdminHome() {
     ...(teacherSignInPaused
       ? [
           {
-            title: `New teacher sign-ins are paused until ${new Date(teacherSignInPaused).toLocaleTimeString('en-GB', { timeZone: 'Asia/Muscat', hour: '2-digit', minute: '2-digit' })} (many wrong codes)`,
+            title: `New teacher sign-ins are paused until ${omanTime(teacherSignInPaused)} (many wrong codes)`,
             sub: 'Teachers who already have an account can still sign in',
             action: '',
           },
@@ -180,8 +188,9 @@ export default function AdminHome() {
             <div className="border-b-[1.5px] border-navy/[0.12]">
               {attention.map((a, i) => (
                 <Row key={i} to={a.to} action={a.action}>
-                  <span className="text-[16px] font-extrabold">{a.title}</span>
+                  <span className={cx('text-[16px] font-extrabold', a.at && 'text-alert')}>{a.title}</span>
                   <span className="text-[14px] font-semibold text-muted">{a.sub}</span>
+                  {a.at && <time dateTime={a.at} className="mt-1 text-[13px] font-bold text-muted tabular-nums">{omanTime(a.at)} Oman time</time>}
                 </Row>
               ))}
             </div>
