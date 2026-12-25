@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { ApiError, api, errorText, store } from './api'
+import { watchReconnect } from './watchReconnect'
 import type { Me, TeachMe, Timetable, Weeks } from './types'
 import { campusTime, type Session } from './slots'
 
@@ -109,10 +110,11 @@ export function createHomeStore(cfg: {
   function load(): Promise<Data> {
     if (inflight) return inflight
     const asked = generation
+    const account = who()
     const request: Promise<Data> = cfg
       .fetch()
       .then((d) => {
-        if (asked !== generation) throw new Error('Signed out')
+        if (asked !== generation || account !== who()) throw new Error('Signed out')
         loadedAt = Date.now()
         return d
       })
@@ -149,18 +151,17 @@ export function createHomeStore(cfg: {
       void fetchNow()
     }, [fetchNow])
 
-    // Back online: try again without waiting for a tap.
+    // Some installed browsers miss the online event after an offline navigation.
+    const showingSaved = offline !== null
     useEffect(() => {
-      if (!offline) return
-      const on = () => void fetchNow()
-      window.addEventListener('online', on)
-      return () => window.removeEventListener('online', on)
-    }, [offline, fetchNow])
+      if (!showingSaved) return
+      return watchReconnect(() => void fetchNow())
+    }, [showingSaved, fetchNow])
 
     // Back on the tab after a while: ask again, so a class a teacher cancelled meanwhile shows without a reload.
     useEffect(() => {
       const seen = () => {
-        if (document.visibilityState === 'visible' && cache && Date.now() - loadedAt > STALE_MS) void fetchNow()
+        if (document.visibilityState === 'visible' && cache && (offlineAt || Date.now() - loadedAt > STALE_MS)) void fetchNow()
       }
       document.addEventListener('visibilitychange', seen)
       return () => document.removeEventListener('visibilitychange', seen)

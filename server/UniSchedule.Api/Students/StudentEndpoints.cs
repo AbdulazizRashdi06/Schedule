@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UniSchedule.Api.Admin;
 using UniSchedule.Api.Auth;
 using UniSchedule.Api.Data;
+using UniSchedule.Api.Finals;
 using UniSchedule.Api.Schedule;
 
 namespace UniSchedule.Api.Students;
@@ -334,13 +335,17 @@ public static class StudentEndpoints
                     .GroupBy(n => n.Date!.Value.ToString("yyyy-MM-dd")).ToDictionary(g => g.Key, g => g.Count()),
             };
             // The shape itself is made in one place, shared with the teacher's timetable.
-            return Results.Ok(await TimetableView.BuildAsync(db, current,
+            var timetable = await TimetableView.BuildAsync(db, current,
                 withSection.Select(p => new ClassRow(p.Course, p.Section!,
                     p.Section!.ChangedAt is not null && (p.SeenAt is null || p.SeenAt < p.Section.ChangedAt), NoteCounts(p.CourseId), null, null, null)).ToList(),
                 slots.OrderBy(s => s.Date).ThenBy(s => s.Day).ThenBy(s => s.Start).Select(PersonalEndpoints.Of),
                 planner,
                 picks.Where(p => p.Section is null).Select(p => (object)new { courseId = p.CourseId, p.Course.Code, p.Course.Name, removed = p.SectionRemoved }),
-                null, ct));
+                null, ct);
+            var schedules = await FinalsCatalog.Active(db, current.Id, ct);
+            if (schedules.Length > 0)
+                timetable["finals"] = FinalsCatalog.Personal(schedules, picks.Select(p => p.Course.Code));
+            return Results.Ok(timetable);
         });
 
         me.MapPost("/seen", async (SeenBody body, HttpContext http, AppDb db, TimeProvider clock, CancellationToken ct) =>

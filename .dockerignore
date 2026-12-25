@@ -6,3 +6,6 @@ web/dist
 **/*.db
 .git
 deploy/.env
+
+# Staff-only source document. Provision this in the private data volume.
+server/UniSchedule.Api/Finals/Winter2026.pdf

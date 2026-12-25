@@ -9,6 +9,7 @@
   <ItemGroup>
     <PackageReference Include="Altcha.AspNetCore" Version="1.2.0" />
     <PackageReference Include="ClosedXML" Version="0.105.1" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
@@ -19,6 +20,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="UniSchedule.Tests" />
+    <None Update="Finals/Winter2026.pdf" CopyToOutputDirectory="PreserveNewest"
+          TargetPath="data/finals/Winter2026.pdf" CopyToPublishDirectory="Never" />
   </ItemGroup>
 
 </Project>

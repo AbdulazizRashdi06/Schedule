@@ -237,8 +237,12 @@ function useDialog(open: boolean, onClose: () => void) {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close.current()
     document.addEventListener('keydown', onKey)
     if (openDialogs++ === 0) document.body.style.overflow = 'hidden'
-    requestAnimationFrame(() => ref.current?.focus())
+    const frame = requestAnimationFrame(() => {
+      // Keep focus if the user already started editing a field in this dialog.
+      if (!ref.current?.contains(document.activeElement)) ref.current?.focus()
+    })
     return () => {
+      cancelAnimationFrame(frame)
       document.removeEventListener('keydown', onKey)
       if (--openDialogs === 0) document.body.style.overflow = ''
       back?.focus?.()

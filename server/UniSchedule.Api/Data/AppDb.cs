@@ -21,6 +21,7 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public DbSet<AdminUser> AdminUsers => Set<AdminUser>();
     public DbSet<LoginCode> LoginCodes => Set<LoginCode>();
     public DbSet<Semester> Semesters => Set<Semester>();
+    public DbSet<FinalSchedule> FinalSchedules => Set<FinalSchedule>();
     public DbSet<Major> Majors => Set<Major>();
     public DbSet<MajorElective> MajorElectives => Set<MajorElective>();
     public DbSet<Course> Courses => Set<Course>();
@@ -74,6 +75,11 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
 
     protected override void OnModelCreating(ModelBuilder m)
     {
+        m.Entity<FinalSchedule>(e =>
+        {
+            e.HasIndex(x => x.SemesterId);
+            e.HasOne<Semester>().WithMany().HasForeignKey(x => x.SemesterId).OnDelete(DeleteBehavior.Cascade);
+        });
         m.Entity<BatchRepAssignment>(e => {
             e.HasKey(x => x.StudentId);
             e.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Cascade);

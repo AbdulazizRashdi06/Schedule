@@ -34,6 +34,8 @@ public record TeacherChangeEffect(string Effect, string Code, string Section, st
 
 public static class ScheduleImport
 {
+    public static string CodeKey(string code) => string.Concat(code.Where(c => !char.IsWhiteSpace(c))).ToUpperInvariant();
+
     public static CourseType? ParseType(string raw) => raw.Trim().ToLowerInvariant() switch
     {
         "core" or "c" or "required" or "major core" or "compulsory" => CourseType.Core,

@@ -125,6 +125,16 @@ public class Semester
     public int AcademicStartYear => Term.Equals("Fall", StringComparison.OrdinalIgnoreCase) ? Year : Year - 1;
 }
 
+/// <summary>One independently replaceable, reviewed exam table. No uploaded PDF or draft is stored.</summary>
+public class FinalSchedule
+{
+    public int Id { get; set; }
+    public int SemesterId { get; set; }
+    public string Name { get; set; } = "";
+    public string ExamsJson { get; set; } = "[]";
+    public DateTimeOffset PublishedAt { get; set; }
+}
+
 public class Major
 {
     public int Id { get; set; }

@@ -14,3 +14,6 @@ deploy/.env
 /app-data/
 server/UniSchedule.Api/app-data/
 imports/
+
+# Staff-only source document. Provision this in the private data volume.
+server/UniSchedule.Api/Finals/Winter2026.pdf

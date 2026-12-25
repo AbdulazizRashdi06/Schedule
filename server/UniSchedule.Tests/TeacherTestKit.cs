@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using UniSchedule.Api.Auth;
 using UniSchedule.Api.Data;
@@ -63,6 +65,18 @@ public sealed class CapturingEmailSender : IEmailSender
 /// <summary>Helpers the teacher tests share: signing in by emailed code, and making accounts and timetables directly.</summary>
 public static class TeacherTestKit
 {
+    // Apply a concurrent administrative decision after cookie validation, immediately before the write lock.
+    internal sealed class BeforeLock : DbTransactionInterceptor
+    {
+        public Func<Task>? Once;
+        public override async ValueTask<InterceptionResult<DbTransaction>> TransactionStartingAsync(DbConnection connection,
+            TransactionStartingEventData eventData, InterceptionResult<DbTransaction> result, CancellationToken cancellationToken = default)
+        {
+            if (Interlocked.Exchange(ref Once, null) is { } before) await before();
+            return result;
+        }
+    }
+
     /// <summary>The answer's JSON; fails the test when the request was refused.</summary>
     public static async Task<JsonElement> Json(HttpResponseMessage r)
     {

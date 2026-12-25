@@ -102,6 +102,9 @@ export default function AdminLayout() {
           <NavLink to="/admin/upload" className={link}>
             Upload
           </NavLink>
+          <NavLink to="/admin/finals" className={link}>
+            Finals
+          </NavLink>
           <NavLink to="/admin/courses" className={link}>
             Courses
           </NavLink>

@@ -249,7 +249,33 @@ export interface CustomSlot {
   note: string | null
 }
 
+export interface FinalExam {
+  codes: string[]
+  title: string
+  date: string
+  start: string
+  end: string
+  room: string
+  examiner: string
+  page?: number | null
+}
+
+export interface FinalSchedule {
+  id: number
+  name: string
+  exams: FinalExam[]
+  publishedAt: string
+}
+
+export interface PersonalFinals {
+  exams: FinalExam[]
+  /** Sundays for the published exam weeks, including weeks without a personal exam. */
+  weeks: string[]
+  updatedAt: string
+}
+
 export interface Timetable {
+  finals?: PersonalFinals
   plannerEvents?: StudentPlannerEvent[]
   /** Days with no classes this semester (holidays, breaks): weekly classes already skip them. */
   daysOff?: { date: string; name: string }[]

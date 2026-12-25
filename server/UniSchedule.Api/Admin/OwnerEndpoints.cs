@@ -11,6 +11,24 @@ namespace UniSchedule.Api.Admin;
 /// <summary>Dashboard accounts (owners and RSA) and the owner-only student pages.</summary>
 public static partial class OwnerEndpoints
 {
+    internal const string AccountChanged = "Your account changed. Sign in again.";
+
+    /// <summary>Recheck role and session inside the writer transaction after any concurrent account changes.</summary>
+    internal static async Task<string?> CurrentManager(HttpContext http, AppDb db, CancellationToken ct)
+    {
+        var id = http.User.Id();
+        var role = http.User.IsOwner() ? AdminRole.Owner : AdminRole.Rsa;
+        var version = Session.VersionOf(http.User);
+        return http.User.Kind() switch
+        {
+            "admin" => await db.AdminUsers.Where(a => a.Id == id && a.Role == role && !a.MustChangePassword && a.SessionVersion == version)
+                .Select(a => a.Username).SingleOrDefaultAsync(ct),
+            "student" when http.User.IsOwner() => await db.Students.Where(s => s.Id == id && s.IsOwner)
+                .Select(s => s.UniversityId).SingleOrDefaultAsync(ct),
+            _ => null,
+        };
+    }
+
     public record DeleteAllBody(string? Confirm);
     public record AccountBody(string? Username, string? Role);
     public record ResetBody(string? What);
@@ -225,7 +243,8 @@ public static partial class OwnerEndpoints
             await db.TeachNotices.ExecuteDeleteAsync(ct);
             await db.ClassChanges.ExecuteDeleteAsync(ct);
             var teachers = await db.Teachers.ExecuteDeleteAsync(ct);
-            await db.AppSettings.Where(x => x.Key == Teachers.TeachReminders.Since).ExecuteDeleteAsync(ct);
+            await db.AppSettings.Where(x => x.Key == Teachers.TeachReminders.Since
+                || x.Key == Finals.FinalsCatalog.ActiveSemester).ExecuteDeleteAsync(ct);
             var semesters = await db.Semesters.ExecuteDeleteAsync(ct);
             var students = await db.Students.Where(s => !s.IsOwner).ExecuteDeleteAsync(ct);
             // Their memberships went with them; a group nobody is left in goes too (its name is student data).

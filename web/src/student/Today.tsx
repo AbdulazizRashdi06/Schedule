@@ -513,7 +513,7 @@ function List({ title, sessions, ghosts = [], date, children }: { title: string;
 }
 
 /** Error / offline: the saved day stays visible below. */
-function OfflineBanner({ savedAt, retry }: { savedAt: Date; retry: () => Promise<boolean> }) {
+export function OfflineBanner({ savedAt, retry }: { savedAt: Date; retry: () => Promise<boolean> }) {
   const [trying, setTrying] = useState(false)
   const [tries, setTries] = useState(0)
   return (

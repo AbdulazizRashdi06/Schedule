@@ -131,7 +131,7 @@ public static class Session
         else await Reject(ctx);
     }
 
-    static int VersionOf(ClaimsPrincipal principal) =>
+    internal static int VersionOf(ClaimsPrincipal principal) =>
         int.TryParse(principal.FindFirstValue(VersionClaim), NumberStyles.None, CultureInfo.InvariantCulture, out var v) ? v : 0;
 
     private static async Task Reject(CookieValidatePrincipalContext ctx)

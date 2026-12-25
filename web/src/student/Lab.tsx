@@ -9,6 +9,8 @@ import { tick } from '../lib/native'
 import { Icon, Sheet, cx } from '../components/ui'
 import { store } from '../lib/api'
 import Today, { DayHome, FitTitle } from './Today'
+import FinalsHome from './FinalsHome'
+import type { HomeData } from '../lib/homeStore'
 import { LabNav } from './labNav'
 import { prefs } from '../lib/prefs'
 import SnapLabel from './SnapLabel'
@@ -349,10 +351,18 @@ function onSettle(fn: () => void) {
  * In Snap mode only the selected day or week is rendered. The buttons change the selection directly.
  */
 export default function Lab() {
+  const data = useHome()
+  const viewer = useViewer()
+  if (viewer.mode === 'student' && data.me?.setupDone && data.tt?.finals)
+    return <FinalsHome key={data.tt.semester?.id} me={data.me} finals={data.tt.finals} offline={data.offline} retry={data.retry} />
+  return <ClassHome data={data} />
+}
+
+function ClassHome({ data }: { data: HomeData }) {
   const snap = prefs.swipe === 'snap'
   const viewer = useViewer()
   const teacher = viewer.mode === 'teacher'
-  const { me, teach, tt, sessions: all, ghosts, weeks, offline, retry, markSeen } = useHome()
+  const { me, teach, tt, sessions: all, ghosts, weeks, offline, retry, markSeen } = data
   // Own slots belong to the person: an owner viewing as a teacher has none to add or edit.
   const ownSlots = !teacher || !!teach?.personal
   const [params, setParams] = useSearchParams()

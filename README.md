@@ -53,6 +53,10 @@ One row per section meeting time; the header row names the columns (any order, c
 
 `.xlsx`, `.csv`, or rows pasted straight from Excel.
 
+## Final exams
+
+Owners and RSA staff can open **Admin → Finals** to review and publish exam PDFs. Select **Fall 2026 → Review Winter 2026** for the supplied bachelor schedule. Check the course matches, then activate **Finals Mode** to switch student Home from classes to personal exams. See the [Finals Mode guide](docs/finals-mode.md) for the PDF layout, the confirmed 2 PM correction and how to replace a single schedule.
+
 ## Sign-in
 
 - A sign-in code only works in the browser that asked for it (HttpOnly `unischedule-login` cookie, 24 hours). Asking again in that browser cancels the old code.

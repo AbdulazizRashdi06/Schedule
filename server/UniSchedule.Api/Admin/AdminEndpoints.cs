@@ -65,6 +65,7 @@ public static class AdminEndpoints
             if (!await db.Courses.AnyAsync(c => c.SemesterId == id, ct)) return Errors.BadRequest("Upload the schedule before publishing.");
             await using var tx = await db.Database.BeginTransactionAsync(ct);
             await db.Semesters.Where(s => s.IsCurrent).ExecuteUpdateAsync(u => u.SetProperty(s => s.IsCurrent, false), ct);
+            await db.AppSettings.Where(x => x.Key == Finals.FinalsCatalog.ActiveSemester).ExecuteDeleteAsync(ct);
             // Edits made before publishing aren't news to anyone.
             await db.Sections.Where(s => s.Course.SemesterId == id)
                 .ExecuteUpdateAsync(u => u.SetProperty(s => s.ChangedAt, (DateTimeOffset?)null).SetProperty(s => s.ChangeSummary, (string?)null), ct);

@@ -10,6 +10,7 @@ import Settings from './student/Settings'
 import Friends from './student/Friends'
 import Groups from './student/Groups'
 import FreeRooms from './student/FreeRooms'
+import AllFinals from './student/AllFinals'
 import Group from './student/Group'
 import Join from './student/Join'
 import { SessionProvider, useSession } from './lib/session'
@@ -27,6 +28,7 @@ import AdminLayout from './admin/AdminLayout'
 import AdminHome from './admin/AdminHome'
 import Analytics from './admin/Analytics'
 import Upload from './admin/Upload'
+import FinalsAdmin from './admin/FinalsAdmin'
 import Courses from './admin/Courses'
 import CourseDetail from './admin/CourseDetail'
 import Majors from './admin/Majors'
@@ -112,6 +114,7 @@ createRoot(document.getElementById('root')!).render(
           <Route path="/colours" element={<StudentOnly><Colours /></StudentOnly>} />
           <Route path="/connections" element={<StudentOnly><Friends /></StudentOnly>} />
           <Route path="/groups" element={<StudentOnly><Groups /></StudentOnly>} />
+          <Route path="/finals" element={<StudentOnly><AllFinals /></StudentOnly>} />
           <Route path="/rooms" element={<StudentOnly><FreeRooms /></StudentOnly>} />
           <Route path="/groups/:id" element={<StudentOnly><Group /></StudentOnly>} />
           <Route path="/join/:code" element={<Join />} />
@@ -132,6 +135,7 @@ createRoot(document.getElementById('root')!).render(
             <Route index element={<AdminHome />} />
             <Route path="analytics" element={<StaffOnly ownerOnly><Analytics /></StaffOnly>} />
             <Route path="upload" element={<Upload />} />
+            <Route path="finals" element={<FinalsAdmin />} />
             <Route path="courses" element={<Courses />} />
             <Route path="courses/:id" element={<CourseDetail />} />
             <Route path="majors" element={<Majors />} />

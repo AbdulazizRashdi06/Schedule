@@ -16,7 +16,7 @@ export class ApiError extends Error {
 export const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const init: RequestInit = { method, credentials: 'same-origin', headers: {} }
+  const init: RequestInit = { method, credentials: 'same-origin', cache: 'no-store', headers: {} }
   if (body instanceof FormData) init.body = body
   else if (body !== undefined) {
     init.body = JSON.stringify(body)

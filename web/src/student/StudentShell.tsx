@@ -9,7 +9,7 @@ import CalendarSheet from './CalendarSheet'
 import ReportSheet from './ReportSheet'
 
 /** Menu / profile sheet: who you are, where to go, settings, log out. */
-export function MenuSheet({ open, onClose, me }: { open: boolean; onClose: () => void; me: Me | null }) {
+export function MenuSheet({ open, onClose, me, finals = false }: { open: boolean; onClose: () => void; me: Me | null; finals?: boolean }) {
   const { session, logout } = useSession()
   const navigate = useNavigate()
   const staff = session?.role === 'owner'
@@ -31,6 +31,11 @@ export function MenuSheet({ open, onClose, me }: { open: boolean; onClose: () =>
         {me?.email && <span className="text-[14px] font-semibold break-all text-muted">{me.email}</span>}
       </div>
       <nav aria-label="Menu" className="flex flex-col">
+        {finals && (
+          <Link to="/finals" onClick={onClose} className={item}>
+            All finals<span aria-hidden="true" className="text-[18px]">→</span>
+          </Link>
+        )}
         {(session?.role === 'owner' || ((me?.batchRep || session?.batchRep) && me?.plannerEnabled)) && (
           <Link to="/rep/planner" onClick={onClose} className={item}>
             <span className="flex items-center gap-2.5">

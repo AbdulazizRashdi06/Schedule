@@ -8,6 +8,7 @@ using UniSchedule.Api;
 using UniSchedule.Api.Admin;
 using UniSchedule.Api.Auth;
 using UniSchedule.Api.Data;
+using UniSchedule.Api.Finals;
 using UniSchedule.Api.Schedule;
 using UniSchedule.Api.Students;
 using UniSchedule.Api.Analytics;
@@ -145,6 +146,8 @@ app.Use(async (http, next) =>
 // Another site (even a subdomain of ours) can't make a signed-in browser change things here.
 app.Use(async (http, next) =>
 {
+    // Only the app's account-bound offline copy should outlive a schedule request.
+    if (http.Request.Path.StartsWithSegments("/api")) http.Response.Headers.CacheControl = "no-store";
     if (CrossSite.IsForeign(http.Request))
     {
         http.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -161,6 +164,7 @@ var api = app.MapGroup("/api");
 api.MapGet("/health", () => Results.Ok(new { ok = true }));
 api.MapAuth();
 api.MapStudent();
+api.MapFinals();
 api.MapPersonal();
 api.MapAdmin();
 api.MapOwner();

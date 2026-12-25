@@ -78,6 +78,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     refresh()
   }, [refresh])
+  // Another tab can replace the cookie and saved timetable. Discard the previous
+  // student's in-memory screens without erasing the new student's saved data.
+  useEffect(() => {
+    if (session?.kind !== 'student') return
+    const owner = whoIs(session)
+    const changed = (event: StorageEvent) => {
+      if ((event.key === WHO || event.key === null) && store.get(WHO) !== owner) {
+        resetTimetable()
+        setSession(null)
+        window.location.reload()
+      }
+    }
+    window.addEventListener('storage', changed)
+    return () => window.removeEventListener('storage', changed)
+  }, [session])
   return <Ctx.Provider value={{ session, refresh, logout }}>{children}</Ctx.Provider>
 }
 
